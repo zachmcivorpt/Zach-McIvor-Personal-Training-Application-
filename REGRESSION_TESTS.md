@@ -4188,6 +4188,12 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Tests**: `src/lib/swUpdateCheck.test.js` — an update shows the banner, doesn't reload on hide or after 10 minutes away, reloads once after 9 hours away. `src/lib/swWorkoutReload274.test.js` — no reload when an update lands while hidden, none 9 hours later mid-workout, none after a short trip, one overnight with no workout. `src/client/restRing328.test.jsx` (REAL WorkoutSession): start shows the ring at 1:30, +15s makes it 1:45 and re-schedules the lock-screen alert for 105 s, Skip closes it and cancels the alert; the glass is see-through with blur 36px in both themes; Train Solo's ring is the same component with working buttons. 2 + 2 of these fail on the code before this change. `coachedFormCheckAndRest.test.jsx` / `restTimerBackgroundCatchup.test.jsx` press "Skip" on the ring. Checked in Chromium at 390px on the real workout screen, light and dark: +15s and Skip work, set rows show through the glass (screenshots sent to the owner before merge).
 - **Manual (real iPhone)**: mid-workout, open another app and come back — same screen, no loading; start a rest, tap +15s and Skip in light and dark.
 
+### 329. Weekly audit: progress photo "days apart" counts calendar days (2026-11-29)
+
+- **Problem** (weekly QA audit): `comparisonFigures` (coach Compare's DAYS APART and the client's "Your change" DAYS) rounded the raw time between two photos. A photo at 9pm and the next at 8am the following day read "0 days"; 9pm Sep 1 → 8am Nov 24 read 83 instead of 84; two photos on the same day 15 hours apart read "1 day".
+- **Fix**: `src/lib/progressPhotos.js` counts the calendar days between the two photos' local dates (midnight to midnight, rounded so a daylight-saving hour never shifts it).
+- **Tests**: `src/lib/progressPhotoDays329.test.js` — 9pm → next 8am is 1; Sep 1 9pm → Nov 24 8am is 84; same day is 0; order doesn't matter. All 3 fail on the code before this change. `progressPhotos324.test.jsx` and `posePhotos325.test.jsx` still pass (84 days, −3.4 kg).
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical
