@@ -40,7 +40,14 @@ export function defaultComparison(photo, photos) {
 export function comparisonFigures(a, b, weightFor) {
   if (!a || !b) return null;
   const [first, second] = (a.date || 0) <= (b.date || 0) ? [a, b] : [b, a];
-  const days = Math.round(((second.date || 0) - (first.date || 0)) / 86400000);
+  // Calendar days between the two (audit 2026-11-29): the raw time gap
+  // rounded read 9pm Sep 1 → 8am Sep 2 as "0 days" and could be a day short
+  // over longer spans; count local dates instead (DST-safe via rounding).
+  const day = (ms) => {
+    const d = new Date(ms || 0);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  };
+  const days = Math.round((day(second.date) - day(first.date)) / 86400000);
   const w1 = weightFor?.(first);
   const w2 = weightFor?.(second);
   const kg = w1 != null && w2 != null ? Math.round((Number(w2) - Number(w1)) * 10) / 10 : null;
