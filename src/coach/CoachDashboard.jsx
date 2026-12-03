@@ -14,7 +14,7 @@ import { GLASS_HEADING_STYLE } from "../components/GlassMark";
 import CommandCentre from "./CommandCentre";
 import { buildBriefing } from "./briefing";
 import { voiceSupported } from "./briefingVoice";
-import { HudCore, HudClock, HudHead, HudReadout, TodayOps, VoiceStrip, HUD_RULE, useBriefingVoice } from "./OverviewHud";
+import { HudCore, HudClock, HudHead, HudReadout, HudBracket, TodayOps, VoiceStrip, HUD_RULE, useBriefingVoice } from "./OverviewHud";
 
 import {
   CalendarClock,
@@ -447,37 +447,62 @@ function CoachNotesCard({ currentUser, updateUser, showToast }) {
     }
   }
 
+  // HUD look (#334, owner: "clean up the coach's notes to look futuristic
+  // too"): numbered heading, a live save status, the note in a bracketed
+  // glass frame, a private / line-count footer.
+  const status = saving ? { label: "Saving", color: MEASURE_BLUE } : dirty ? { label: "Unsaved", color: MEASURE_BLUE } : { label: "Saved", color: GOAL_GREEN };
+  const lines = notes.trim() ? notes.trim().split(/\n/).length : 0;
   return (
     <div>
-      <div className="relative flex items-baseline justify-between mb-2.5">
-        <h2 className="text-white text-[17px] font-semibold tracking-[-0.01em]">Coach's notes</h2>
-        <button
-          onClick={save}
-          disabled={saving || !dirty}
-          className="text-[13px] font-semibold disabled:opacity-35 transition-opacity"
-          style={{ color: MEASURE_BLUE }}
-        >
-          {saving ? "Saving…" : "Save"}
-        </button>
+      <div className="relative flex items-center justify-between gap-3 mb-2.5">
+        <h2 className="text-white text-[17px] font-semibold tracking-[-0.01em] flex items-baseline gap-2">
+          <span className="text-[10px] font-bold tracking-[0.18em] tabular-nums" style={{ color: MEASURE_BLUE }}>02</span>
+          Coach's notes
+        </h2>
+        <div className="flex items-center gap-3 shrink-0">
+          <span className="flex items-center gap-1.5 text-[10px] font-bold tracking-[0.16em] uppercase text-white/50" data-testid="notes-status">
+            <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: status.color, boxShadow: `0 0 6px ${status.color}` }} aria-hidden="true" />
+            {status.label}
+          </span>
+          <button
+            onClick={save}
+            disabled={saving || !dirty}
+            className="relative h-7 px-3 text-[10.5px] font-bold tracking-[0.16em] uppercase disabled:opacity-35 transition-opacity"
+            style={{ color: MEASURE_BLUE, background: "rgba(47,143,255,0.08)", border: "1px solid rgba(47,143,255,0.45)" }}
+          >
+            {saving ? "Saving…" : "Save"}
+          </button>
+        </div>
       </div>
-      <textarea
-        value={notes}
-        onChange={(e) => {
-          setNotes(e.target.value);
-          setDirty(true);
-        }}
-        placeholder="Anything to remember — plans, reminders, things to follow up on. Only you can see this."
-        rows={4}
-        className="relative w-full rounded-2xl px-4 py-3.5 text-sm leading-relaxed text-white outline-none placeholder:text-white/40 resize-none focus:border-white/25"
-        // Frosted glass like the tiles and the rest of the console (#227).
-        style={{
-          background: "rgba(255,255,255,0.045)",
-          border: "1px solid rgba(255,255,255,0.12)",
-          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.07)",
-          backdropFilter: "blur(18px)",
-          WebkitBackdropFilter: "blur(18px)",
-        }}
-      />
+      <div className="relative">
+        <textarea
+          value={notes}
+          onChange={(e) => {
+            setNotes(e.target.value);
+            setDirty(true);
+          }}
+          placeholder="Plans, reminders, follow-ups…"
+          rows={5}
+          className="relative block w-full px-4 py-3.5 text-[14px] leading-relaxed text-white outline-none placeholder:text-white/35 resize-none"
+          // Frosted glass like the readouts and the rest of the console (#227).
+          style={{
+            background: "rgba(255,255,255,0.045)",
+            border: "1px solid rgba(255,255,255,0.08)",
+            boxShadow: "inset 0 1px 0 rgba(255,255,255,0.07)",
+            backdropFilter: "blur(18px)",
+            WebkitBackdropFilter: "blur(18px)",
+            backgroundImage: "repeating-linear-gradient(transparent, transparent 22.5px, rgba(47,143,255,0.06) 22.5px, rgba(47,143,255,0.06) 23.5px)",
+            backgroundPosition: "0 13px",
+          }}
+        />
+        {["tl", "tr", "bl", "br"].map((p) => (
+          <HudBracket key={p} pos={p} />
+        ))}
+      </div>
+      <div className="flex items-center justify-between mt-2 text-[10px] font-bold tracking-[0.16em] uppercase text-white/35">
+        <span>Private · only you can see this</span>
+        <span className="tabular-nums">{lines} {lines === 1 ? "line" : "lines"}</span>
+      </div>
     </div>
   );
 }
@@ -667,7 +692,7 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
   const hudSummary = !briefing
     ? "Bringing your roster online…"
     : [
-        visibleNeedsAttention.length ? `${visibleNeedsAttention.length} need${visibleNeedsAttention.length === 1 ? "s" : ""} you` : null,
+        visibleNeedsAttention.length ? `${visibleNeedsAttention.length} need${visibleNeedsAttention.length === 1 ? "s" : ""} attention` : null,
         dueToday ? `${dueToday} session${dueToday === 1 ? "" : "s"} yet to complete` : null,
         waitingOnYou ? `${waitingOnYou} waiting on you` : null,
       ]
@@ -731,7 +756,7 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
               </span>
               <span className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: OVER_RED }} aria-hidden="true" />
-                Red pips · need you {visibleNeedsAttention.length}
+                Red pips · needs attention {visibleNeedsAttention.length}
               </span>
             </div>
           )}
@@ -760,13 +785,13 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
         </div>
       </div>
 
-      {/* Telemetry: six readouts. A dash until the data is in (no "0" that
-          jumps). The three original tiles keep their destinations (#115);
-          the new ones jump to their section on this page. */}
-      <div className="relative grid grid-cols-3 md:grid-cols-6 gap-2 mx-3.5 md:mx-0 mt-5 mb-8" data-testid="hud-telemetry">
+      {/* Telemetry: four readouts (owner #334: no "Need you" or Challenges
+          readout). A dash until the data is in (no "0" that jumps). Check-ins
+          and Messages keep their destinations (#115); Sessions and Logged
+          food jump to their section on this page. */}
+      <div className="relative grid grid-cols-2 md:grid-cols-4 gap-2 mx-3.5 md:mx-0 mt-5 mb-8" data-testid="hud-telemetry">
         <HudReadout testId="readout-sessions" value={briefingReady ? briefing.today.sessionsDone : "–"} unit={briefingReady ? `/${briefing.today.sessions.length}` : null} label="Sessions today" onClick={() => scrollToId("hud-ops")} />
         <HudReadout testId="readout-food" value={briefingReady ? briefing.today.foodLogged.length : "–"} unit={briefingReady ? `/${briefing.clientCount}` : null} label="Logged food" onClick={() => scrollToId("hud-command-centre")} />
-        <HudReadout testId="readout-attention" value={briefingReady ? visibleNeedsAttention.length : "–"} label="Need you" tone={briefingReady && visibleNeedsAttention.length > 0 ? "red" : undefined} onClick={() => scrollToId("hud-attention")} />
         <HudReadout
           value={dbReady ? pendingCheckins : "–"}
           label="Check-ins to review"
@@ -781,7 +806,6 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
           }}
         />
         <HudReadout value={dbReady ? awaitingReply : "–"} label="Messages to reply" onClick={() => onNavigate("messages")} />
-        <HudReadout value={dbReady ? (db.challenges || []).length : "–"} label="Challenges" onClick={() => onNavigate("challenges")} />
       </div>
 
       {/* Ops grid: phone stacked; iPad two columns (Today + notes | Needs
@@ -802,7 +826,7 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
         </div>
         <div className="min-w-0 xl:col-span-5">
           <section className="relative mb-8 min-w-0 scroll-mt-20" id="hud-attention" data-testid="hud-attention">
-            <HudHead code="02" title="Needs attention" meta={visibleNeedsAttention.length > 0 ? String(visibleNeedsAttention.length) : null} />
+            <HudHead code="03" title="Needs attention" meta={visibleNeedsAttention.length > 0 ? String(visibleNeedsAttention.length) : null} />
             <div className="border-t" style={{ borderColor: "rgba(255,255,255,0.22)" }}>
               {visibleNeedsAttention.length === 0 ? (
                 // Calm system-status panel, not a boring grey alert box — a
@@ -833,7 +857,7 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
 
         </div>
         <section className="relative mb-8 min-w-0 md:col-span-2 xl:col-span-3" data-testid="hud-feed">
-          <HudHead code="03" title="Recent activity" meta="Live feed" />
+          <HudHead code="04" title="Recent activity" meta="Live feed" />
           <div className="border-t md:max-h-[420px] xl:max-h-[640px] md:overflow-y-auto" style={{ borderColor: "rgba(255,255,255,0.22)" }} data-testid="recent-activity">
             {recentActivity.length === 0 ? (
               <p className="text-white text-sm text-center py-8">Nothing yet — activity from your clients will show up here.</p>

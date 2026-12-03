@@ -192,6 +192,23 @@ describe("Overview HUD: the briefing lives on Overview (#332, #333)", () => {
     expect(screen.getByTestId("readout-sessions").textContent).toMatch(/^1\/2Sessions today/);
     expect(screen.getByTestId("readout-food").textContent).toMatch(/^1\/3Logged food/);
     expect(screen.getByTestId("hud-summary").textContent).toMatch(/1 session yet to complete · 2 waiting on you/);
+    // #334: four readouts — no "Need you", no Challenges; "needs attention" wording
+    expect(screen.getByTestId("hud-telemetry").children.length).toBe(4);
+    expect(screen.queryByTestId("readout-attention")).toBeNull();
+    expect(screen.getByTestId("hud-telemetry").textContent).not.toMatch(/Need you|Challenges/);
+  });
+
+  it("Coach's notes: HUD frame, live save status, private footer (#334)", async () => {
+    const { default: CoachDashboard } = await import("./CoachDashboard");
+    render(<CoachDashboard onNavigate={vi.fn()} onOpenClient={vi.fn()} showToast={vi.fn()} />);
+    const notes = screen.getByTestId("coach-notes");
+    expect(within(notes).getByTestId("notes-status").textContent).toBe("Saved");
+    expect(within(notes).getByText(/Private · only you can see this/)).toBeTruthy();
+    expect(within(notes).getByText("0 lines")).toBeTruthy();
+    fireEvent.change(within(notes).getByRole("textbox"), { target: { value: "Call Sam\nOrder bands" } });
+    expect(within(notes).getByTestId("notes-status").textContent).toBe("Unsaved");
+    expect(within(notes).getByText("2 lines")).toBeTruthy();
+    expect(within(notes).getByRole("button", { name: "Save" }).disabled).toBe(false);
   });
 
   it("Today lists sessions and who's waiting, by name, and each row opens the right place", async () => {

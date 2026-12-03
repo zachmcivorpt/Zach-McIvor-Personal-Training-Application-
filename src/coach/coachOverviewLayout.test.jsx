@@ -38,10 +38,12 @@ describe("Coach Overview", () => {
     const onNavigate = vi.fn();
     render(<CoachDashboard onNavigate={onNavigate} onOpenClient={vi.fn()} showToast={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "3 active clients" }));
-    fireEvent.click(screen.getByText("Challenges"));
     fireEvent.click(screen.getByText("Messages to reply"));
     fireEvent.click(screen.getByText("Check-ins to review"));
-    expect(onNavigate.mock.calls.map((c) => c[0])).toEqual(["clients", "challenges", "messages", "clients"]);
+    expect(onNavigate.mock.calls.map((c) => c[0])).toEqual(["clients", "messages", "clients"]);
+    // #334 (owner): no Challenges or "Need you" readout on Overview
+    expect(screen.queryByText("Challenges")).toBeNull();
+    expect(screen.queryByText("Need you")).toBeNull();
   });
 
   it("coach's notes save only after an edit", async () => {

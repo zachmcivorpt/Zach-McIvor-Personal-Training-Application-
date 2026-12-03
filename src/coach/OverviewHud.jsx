@@ -185,17 +185,17 @@ export function VoiceStrip({ speaking, line, total, onStop }) {
 }
 
 // ---- telemetry readout -----------------------------------------------------
-function Bracket({ pos }) {
+export function HudBracket({ pos }) {
+  // Drawn as a tiny SVG: a console-wide glass rule overrides border colours
+  // on spans inside the coach shell, so a CSS border came out invisible.
   const v = pos[0] === "t" ? { top: -1 } : { bottom: -1 };
   const h = pos[1] === "l" ? { left: -1 } : { right: -1 };
-  const border = {
-    borderColor: "rgba(47,143,255,0.75)",
-    borderTopWidth: pos[0] === "t" ? 1.5 : 0,
-    borderBottomWidth: pos[0] === "b" ? 1.5 : 0,
-    borderLeftWidth: pos[1] === "l" ? 1.5 : 0,
-    borderRightWidth: pos[1] === "r" ? 1.5 : 0,
-  };
-  return <span aria-hidden="true" className="absolute w-2.5 h-2.5 pointer-events-none" style={{ ...v, ...h, ...border, borderStyle: "solid" }} />;
+  const d = { tl: "M1 9 V1 H9", tr: "M1 1 H9 V9", bl: "M1 1 V9 H9", br: "M1 9 H9 V1" }[pos];
+  return (
+    <svg aria-hidden="true" viewBox="0 0 10 10" width="10" height="10" className="absolute z-10 pointer-events-none overflow-visible" style={{ ...v, ...h }} data-hud-bracket={pos}>
+      <path d={d} fill="none" stroke="rgba(47,143,255,0.85)" strokeWidth="1.5" strokeLinecap="square" />
+    </svg>
+  );
 }
 
 export function HudReadout({ value, unit, label, onClick, tone, testId }) {
@@ -209,7 +209,7 @@ export function HudReadout({ value, unit, label, onClick, tone, testId }) {
       data-testid={testId}
     >
       {["tl", "tr", "bl", "br"].map((p) => (
-        <Bracket key={p} pos={p} />
+        <HudBracket key={p} pos={p} />
       ))}
       <span className="block text-[24px] sm:text-[28px] font-semibold tracking-[-0.03em] leading-none tabular-nums" style={{ color }}>
         {value}
