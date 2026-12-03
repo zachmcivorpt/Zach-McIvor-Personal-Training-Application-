@@ -203,3 +203,16 @@ describe("briefing voice (#332)", () => {
     expect(pickVoice([v("Thomas", "fr-FR")])).toBeNull();
   });
 });
+
+describe("briefing is spoken, not written (#332 owner)", () => {
+  it("speaks the rundown but never puts its sentences on the page", async () => {
+    const { default: CoachDashboard } = await import("./CoachDashboard");
+    render(<CoachDashboard onNavigate={vi.fn()} onOpenClient={vi.fn()} showToast={vi.fn()} />);
+    fireEvent.click(screen.getByTestId("briefing-button"));
+    const page = screen.getByTestId("coach-briefing");
+    expect(spoken[0]).toBe("Good morning, Zach. Here's your day.");
+    expect(page.textContent).not.toContain("Here's your day");
+    expect(page.textContent).not.toContain("is yet to complete");
+    expect(within(page).getByTestId("briefing-figures")).toBeTruthy();
+  });
+});

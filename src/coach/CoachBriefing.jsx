@@ -1,7 +1,7 @@
 // Coach Overview → Briefing (#332, owner: "a Jarvis type situation"). The
 // Briefing button on Overview's hero opens this full-screen page: a spoken
-// rundown (device speech, briefingVoice.js) with the transcript lit line by
-// line, three large figures, then open sections under thin rules — Today,
+// rundown (device speech, briefingVoice.js — heard only, the words are never
+// shown, owner), three large figures, then open sections under thin rules — Today,
 // Last 24 hours, Inbox, This week, Needs attention. Every row opens the
 // client's page on the tab that matters. Every figure comes from
 // buildBriefing (briefing.js). Portalled like the client page (#217) so it
@@ -172,16 +172,9 @@ export default function CoachBriefing({ open, briefing, voice, onClose, onOpenCl
             </div>
           </div>
 
-          {/* The spoken rundown, lit line by line as it's read. */}
-          <p className="mt-5 text-[15px] sm:text-[16px] leading-relaxed" data-testid="briefing-script">
-            {script.map((s, i) => (
-              <span key={i} className="transition-colors duration-300" style={{ color: voice.speaking ? (i === voice.line ? "#fff" : "rgba(255,255,255,0.38)") : "rgba(255,255,255,0.82)" }}>
-                {s}{" "}
-              </span>
-            ))}
-          </p>
-
-          <div className="flex mt-7 pt-5 border-t" style={{ borderColor: RULE }} data-testid="briefing-figures">
+          {/* Spoken only (owner): the rundown is heard, never shown as words —
+              the page is the data itself. The mark pulses while it speaks. */}
+          <div className="flex mt-6 pt-5 border-t" style={{ borderColor: RULE }} data-testid="briefing-figures">
             <Figure value={today.sessions.length ? `${today.sessionsDone}/${today.sessions.length}` : "0"} label="sessions done today" />
             <Figure value={`${today.foodLogged.length}/${briefing.clientCount}`} label="logged food today" />
             <Figure value={inboxCount} label="to reply or review" />
