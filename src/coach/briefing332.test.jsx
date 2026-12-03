@@ -230,14 +230,16 @@ describe("Overview HUD: the briefing lives on Overview (#332, #333)", () => {
 });
 
 describe("briefing voice (#332)", () => {
-  it("sounds like a butler: a British male voice first, then the best quality (#336)", async () => {
+  it("a soft, clear female voice: female first, then the most natural quality (#337)", async () => {
     const { pickVoice } = await import("./briefingVoice");
     const v = (name, lang) => ({ name, lang });
-    expect(pickVoice([v("Samantha (Premium)", "en-US"), v("Karen (Enhanced)", "en-AU"), v("Daniel", "en-GB")]).name).toBe("Daniel");
-    expect(pickVoice([v("Daniel", "en-GB"), v("Arthur (Enhanced)", "en-GB")]).name).toBe("Arthur (Enhanced)");
-    // no British male: best quality, British before Australian
-    expect(pickVoice([v("Karen", "en-AU"), v("Kate (Enhanced)", "en-GB")]).name).toBe("Kate (Enhanced)");
-    expect(pickVoice([v("Karen", "en-AU"), v("Serena", "en-GB")]).name).toBe("Serena");
+    // female beats male whatever the quality
+    expect(pickVoice([v("Daniel (Enhanced)", "en-GB"), v("Karen", "en-AU")]).name).toBe("Karen");
+    // among females, the natural (Premium / Enhanced) voice beats the compact one
+    expect(pickVoice([v("Karen", "en-AU"), v("Serena (Premium)", "en-GB"), v("Kate (Enhanced)", "en-GB")]).name).toBe("Serena (Premium)");
+    expect(pickVoice([v("Karen", "en-AU"), v("Microsoft Natasha Online (Natural) - English (Australia)", "en-AU")]).name).toMatch(/Natasha/);
+    // same quality: Australian first
+    expect(pickVoice([v("Serena (Enhanced)", "en-GB"), v("Karen (Enhanced)", "en-AU")]).name).toBe("Karen (Enhanced)");
     expect(pickVoice([v("Thomas", "fr-FR")])).toBeNull();
   });
 });

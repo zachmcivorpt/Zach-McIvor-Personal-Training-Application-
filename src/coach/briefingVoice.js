@@ -25,12 +25,13 @@ export function setVoiceEnabled(on) {
   }
 }
 
-// A Jarvis-style voice (#336, owner: "does it sound like Jarvis?"): a calm
-// British male voice, as natural as the device has. Order: a British male
-// voice (Daniel, Arthur, Oliver…), then Premium > Enhanced quality, then
-// British > Australian > other English. The device's own voices only.
-const LANG_ORDER = ["en-GB", "en-AU", "en-IE", "en-NZ", "en-US"];
-const BRITISH_MALE = /\b(daniel|arthur|oliver|george|malcolm|harry|jamie|reed|rocko|ralph|james)\b/i;
+// A soft, clear female voice (#337, owner: "soft female and clear, not
+// robotic" — replaces #336's British male). Natural-sounding quality matters
+// most: Premium > Enhanced / Neural / Natural / Google > compact (compact
+// voices are the robotic ones). Then a female voice, then Australian >
+// British > other English. The device's own voices only.
+const LANG_ORDER = ["en-AU", "en-GB", "en-IE", "en-NZ", "en-US"];
+const FEMALE = /\b(karen|catherine|matilda|natasha|annette|carly|elsie|freya|joanne|kim|tina|serena|kate|stephanie|martha|sonia|libby|maisie|hollie|abbie|bella|olivia|moira|emily|fiona|tessa|samantha|ava|zoe|allison|susan|victoria|nicky|joelle|jenny|aria|michelle|female)\b/i;
 export function pickVoice(voices) {
   const list = (voices || []).filter((v) => /^en[-_]/i.test(v.lang || ""));
   if (!list.length) return null;
@@ -38,9 +39,9 @@ export function pickVoice(voices) {
     const i = LANG_ORDER.indexOf((v.lang || "").replace("_", "-"));
     return i === -1 ? LANG_ORDER.length : i;
   };
-  const gbMale = (v) => (lang(v) === 0 && BRITISH_MALE.test(v.name || "") ? 1 : 0);
-  const quality = (v) => (/premium/i.test(v.name) ? 2 : /enhanced|neural|natural/i.test(v.name) ? 1 : 0);
-  return list.slice().sort((a, b) => gbMale(b) - gbMale(a) || quality(b) - quality(a) || lang(a) - lang(b))[0];
+  const female = (v) => (FEMALE.test(v.name || "") ? 1 : 0);
+  const quality = (v) => (/premium/i.test(v.name) ? 3 : /enhanced|neural|natural|online/i.test(v.name) ? 2 : /google/i.test(v.name) ? 1 : 0);
+  return list.slice().sort((a, b) => female(b) - female(a) || quality(b) - quality(a) || lang(a) - lang(b))[0];
 }
 
 // Browsers load their voice list in the background; asking once early means
@@ -68,9 +69,9 @@ export function speakBriefing(lines, { onLine, onEnd } = {}) {
     if (voice) {
       u.voice = voice;
       u.lang = voice.lang;
-    } else u.lang = "en-GB";
-    u.rate = 0.98; // measured, unhurried
-    u.pitch = 0.9; // a touch lower
+    } else u.lang = "en-AU";
+    u.rate = 0.96; // calm, unhurried
+    u.pitch = 1.0; // natural — shifting pitch makes voices sound synthetic
     u.onstart = () => id === run && onLine?.(i);
     if (i === lines.length - 1) u.onend = () => id === run && onEnd?.();
     window.speechSynthesis.speak(u);

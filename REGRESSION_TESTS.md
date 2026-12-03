@@ -4237,6 +4237,11 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Change** (owner: "does the thing say 'Hey King, here's your overview for today' and then go into the briefing? And does it sound like Jarvis?"): it opened "Good afternoon, Zach. Here's your day." and preferred an Australian voice. Now every briefing opens with exactly "Hey King, here's your overview for today." (`BRIEFING_OPENING`, briefing.js), and `pickVoice` (briefingVoice.js) picks a calm British male voice first (Daniel, Arthur, Oliver…), then Premium > Enhanced, then British > Australian > other English; rate 0.98, pitch 0.9. Device voices only — nothing goes to a speech service. The closer a downloaded Enhanced / Premium British male voice (iPhone: Settings → Accessibility → Spoken Content → Voices → English (UK)), the closer to Jarvis.
 - **Tests**: `briefing332.test.jsx` — every script starts with the exact line (it fails on the old greeting); a British male voice beats a Premium American / Enhanced Australian one, Enhanced Arthur beats plain Daniel, and without a British male it takes the best quality, British first. Full suite passes.
 
+### 337. Briefing voice: soft, clear female (owner, 2026-12-03)
+
+- **Change** (owner: "change the voice to soft female and clear, not bloody robotic"): `pickVoice` (briefingVoice.js) now takes a female voice first (Karen, Catherine, Matilda, Serena, Kate, Samantha, Ava, Zoe, Microsoft Natasha / Sonia…), then the most natural quality — Premium > Enhanced / Neural / Natural / Online > Google > compact (compact voices are the robotic ones) — then Australian > British > other English. Natural pitch (1.0; #336's lowered pitch made voices sound synthetic), rate 0.96. Device voices only. On iPhone the clearest result needs a downloaded Enhanced / Premium female voice (Settings → Accessibility → Spoken Content → Voices → English).
+- **Tests**: `briefing332.test.jsx` — a plain female voice beats an Enhanced male one; a Premium female beats Enhanced and compact; a Natural Edge voice beats a compact one; at equal quality Australian comes first. Fails on #336's code (it picked Daniel). Full suite passes.
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical
