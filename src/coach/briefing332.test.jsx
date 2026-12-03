@@ -163,3 +163,14 @@ describe("Overview Briefing button (#332)", () => {
     expect(screen.queryByTestId("coach-briefing")).toBeNull();
   });
 });
+
+describe("briefing voice (#332)", () => {
+  it("prefers an Enhanced / Premium English voice, then Australian, then British", async () => {
+    const { pickVoice } = await import("./briefingVoice");
+    const v = (name, lang) => ({ name, lang });
+    expect(pickVoice([v("Samantha", "en-US"), v("Karen", "en-AU"), v("Daniel", "en-GB")]).name).toBe("Karen");
+    expect(pickVoice([v("Karen", "en-AU"), v("Daniel (Enhanced)", "en-GB")]).name).toBe("Daniel (Enhanced)");
+    expect(pickVoice([v("Lee (Premium)", "en-AU"), v("Karen (Enhanced)", "en-AU")]).name).toBe("Lee (Premium)");
+    expect(pickVoice([v("Thomas", "fr-FR")])).toBeNull();
+  });
+});

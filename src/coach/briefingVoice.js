@@ -25,15 +25,25 @@ export function setVoiceEnabled(on) {
   }
 }
 
-// An Australian / British English voice if the device has one, else its default.
-function pickVoice() {
-  const voices = window.speechSynthesis.getVoices?.() || [];
-  return (
-    voices.find((v) => v.lang === "en-AU") ||
-    voices.find((v) => v.lang === "en-GB") ||
-    voices.find((v) => (v.lang || "").startsWith("en")) ||
-    null
-  );
+// The most natural English voice the device has: an Enhanced / Premium
+// download (iPhone, Mac) beats the compact default; then Australian, then
+// British, then any English. Else the device's default.
+const LANG_ORDER = ["en-AU", "en-GB", "en-US", "en-IE", "en-NZ"];
+export function pickVoice(voices) {
+  const list = (voices || []).filter((v) => /^en[-_]/i.test(v.lang || ""));
+  if (!list.length) return null;
+  const quality = (v) => (/premium/i.test(v.name) ? 2 : /enhanced|neural|natural/i.test(v.name) ? 1 : 0);
+  const lang = (v) => {
+    const i = LANG_ORDER.indexOf((v.lang || "").replace("_", "-"));
+    return i === -1 ? LANG_ORDER.length : i;
+  };
+  return list.slice().sort((a, b) => quality(b) - quality(a) || lang(a) - lang(b))[0];
+}
+
+// Browsers load their voice list in the background; asking once early means
+// the list is there by the time the coach taps Briefing.
+export function warmVoices() {
+  if (voiceSupported()) window.speechSynthesis.getVoices?.();
 }
 
 let run = 0;
@@ -49,7 +59,7 @@ export function speakBriefing(lines, { onLine, onEnd } = {}) {
   if (!voiceSupported() || !lines?.length) return false;
   stopBriefing();
   const id = run;
-  const voice = pickVoice();
+  const voice = pickVoice(window.speechSynthesis.getVoices?.());
   lines.forEach((text, i) => {
     const u = new window.SpeechSynthesisUtterance(text);
     if (voice) {

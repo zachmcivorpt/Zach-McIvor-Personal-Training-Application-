@@ -12,7 +12,7 @@ import { X, Volume2, VolumeX, ChevronRight } from "lucide-react";
 import { JARVIS_BACKDROP, GlassButton, GLASS } from "./darkUI";
 import { BevelGlassMark, GLASS_HEADING_STYLE } from "../components/GlassMark";
 import { MEASURE_BLUE, GOAL_GREEN, OVER_RED } from "../theme";
-import { speakBriefing, stopBriefing, voiceSupported, setVoiceEnabled } from "./briefingVoice";
+import { speakBriefing, stopBriefing, voiceSupported, setVoiceEnabled, warmVoices } from "./briefingVoice";
 
 const RULE = "rgba(255,255,255,0.22)";
 const ROW_RULE = "rgba(255,255,255,0.08)";
@@ -41,7 +41,10 @@ export function useBriefingVoice() {
     if (ok) setLine(0);
     return ok;
   }, []);
-  useEffect(() => () => stopBriefing(), []);
+  useEffect(() => {
+    warmVoices();
+    return () => stopBriefing();
+  }, []);
   return { line, speaking, start, stop };
 }
 
