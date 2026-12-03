@@ -115,6 +115,23 @@ function parseQuantity(product) {
   return { grams: amount, liquid: true }; // ml
 }
 
+// #331 (real client report: a scanned "Pura Light Start" milk opened in
+// grams). The pack size isn't the only thing Open Food Facts says about
+// a drink, and it's often missing or entered in grams for milk. Any of
+// these marks the product as a liquid: a serving or pack in ml/L, the
+// panel given "per 100 ml", or a drinks/milk/juice category.
+const LIQUID_CATEGORY_RE = /^en:(beverages|drinks|milks|dairy-drinks|plant-based-milks|plant-milks|plant-based-beverages|juices|fruit-juices|waters|sodas|soft-drinks|energy-drinks|sports-drinks|iced-coffees|flavoured-milks|milk-drinks|non-alcoholic-beverages|alcoholic-beverages|cow-milks|semi-skimmed-milks|skimmed-milks|whole-milks|uht-milks|fresh-milks|lactose-free-milks|soy-milks|almond-milks|oat-milks|rice-milks|coconut-milks|kombuchas|smoothies)$/;
+const SOLID_CATEGORY_RE = /^en:(milk-powders|powdered-milks|yogurts|cheeses|ice-creams|chocolates|desserts|butters|creams-cheese|instant-beverages|beverage-powders|dried-products)/;
+function productLooksLiquid(product) {
+  const unitIsMl = (u) => /^(ml|l|cl|dl)$/i.test(String(u || "").trim());
+  if (unitIsMl(product.product_quantity_unit) || unitIsMl(product.serving_quantity_unit)) return true;
+  if (/\d\s*(ml|l)\b/i.test(String(product.serving_size || ""))) return true;
+  if (/ml/i.test(String(product.nutrition_data_per || ""))) return true;
+  const cats = Array.isArray(product.categories_tags) ? product.categories_tags : [];
+  if (cats.some((c) => SOLID_CATEGORY_RE.test(c))) return false;
+  return cats.some((c) => LIQUID_CATEGORY_RE.test(c));
+}
+
 // Open Food Facts is crowd-sourced — anyone can submit a product's label,
 // and mismatched/mistyped entries do slip through (a flavoured variant's
 // numbers saved under the plain product's barcode, a misplaced decimal,
@@ -554,7 +571,7 @@ function mapProductToFood(product, code) {
     // real client feedback: it didn't read as a meaningful answer to
     // "how much did you have," just the whole package regardless of how
     // much was actually consumed.)
-    ...(packageInfo ? { liquid: packageInfo.liquid } : {}),
+    ...(packageInfo?.liquid || productLooksLiquid(product) ? { liquid: true } : packageInfo ? { liquid: false } : {}),
     ...(missingNutritionFields.length ? { missingNutritionFields } : {}),
     // The exact macros Open Food Facts returned for this barcode, kept
     // untouched for as long as this entry exists — a later client

@@ -42,7 +42,7 @@ function loadScannerLib() {
 }
 import { Camera, X, Check, Plus, Minus, Trash2, UtensilsCrossed, ScanLine, Flashlight, FlashlightOff, ArrowLeft, ShieldCheck } from "lucide-react";
 import { Card, BottomSheet, FullScreenOverlay, Field, TextInput, TextArea, PrimaryButton, SecondaryButton, DangerButton } from "../components/ui";
-import { scaleFoodByUnit, unitsFor, UNIT_DEFS, MICRO_FIELDS_G, MICRO_FIELDS_MG, getAllFoods } from "../lib/foodDatabase";
+import { scaleFoodByUnit, unitsFor, UNIT_DEFS, MICRO_FIELDS_G, MICRO_FIELDS_MG, getAllFoods, isLiquidFood } from "../lib/foodDatabase";
 import { lookupBarcode, isVariableWeightBarcode, stableBarcodeKey, detectBarcodeFormat, pickBestFoodForBarcode, buildCorrectedFood } from "../lib/barcodeLookup";
 import { parseScannedCode, isVariableMeasureGtin } from "../lib/gs1";
 import { fileToCompressedDataUrl } from "../lib/image";
@@ -429,7 +429,7 @@ export function FoodQuantitySheet({
       {correcting && (
         <div className={dark ? "bg-white/[0.03] border border-white/8 rounded-2xl p-3 mb-4" : "bg-black/[0.03] border border-black/8 rounded-2xl p-3 mb-4"}>
           <p className={dark ? "text-white/60 text-xs font-semibold mb-2" : "text-black/60 text-xs font-semibold mb-2"}>
-            Enter the values from the label (per 100{food.liquid ? "ml" : "g"})
+            Enter the values from the label (per 100{isLiquidFood(food) ? "ml" : "g"})
           </p>
           <div className="grid grid-cols-4 gap-1.5">
             {["cals", "protein", "carbs", "fat"].map((k) => (
@@ -815,7 +815,7 @@ export function BarcodeScanSheet({ open, onClose, onAdd, dark = false }) {
   const [scanHint, setScanHint] = useState("");
   function withPackWeight(food) {
     const g = packWeightRef.current;
-    return g && food && !food.liquid ? { ...food, defaultQty: g } : food;
+    return g && food && !isLiquidFood(food) ? { ...food, defaultQty: g } : food;
   }
   const lookedUpCodeRef = useRef(""); // the digits actually resolved — tagged onto a food saved to the library so the next scan/entry of the same barcode is instant
   const scannerRef = useRef(null);

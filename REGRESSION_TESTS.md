@@ -4201,6 +4201,12 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Size**: the `foodDatabase` chunk grows 70.6 → 101.1 kB gzip; the main `index` and `ClientApp` chunks are unchanged.
 - **Tests**: `src/lib/ingredientLibrary.test.js` — exactly 1,000, all in `FOOD_DATABASE`; no repeated id/name in the set or against the existing library; every item passes `validateNutrition`; source keys and per-100 shape; milks and lean/game proteins present; "kangaroo steak raw" finds Kangaroo Steak (raw) at 150 g and Goat Milk logs in ml. 2 of these fail with the library not spread into `FOOD_DATABASE`. Full suite passes.
 
+### 331. Scanned drinks open in ml; every scanned item offers ml (owner, 2026-12-03)
+
+- **Problem** (real client report): a scanned "Pura Light Start" milk opened in grams with no ml. The scan decided liquid only from Open Food Facts' pack size (`quantity`); a milk listed as "2000 g", or with no pack size and a name without "milk", was treated as a solid, and an explicit `liquid: false` beat every name check. The saved scan then stayed in grams for every later scan.
+- **Fix**: `barcodeLookup.js` `productLooksLiquid` — a product is liquid when any of its listing says so: ml/L pack or serving units, a serving in ml, a "per 100 ml" panel, or a drinks/milk/juice category (milk powders, yoghurts, cheese etc. excluded). `foodDatabase.js`: scanned foods (`fromBarcode` / `barcode`) are also judged by name, including milk names and milk brands that don't say "milk" (`MILK_PRODUCT_RE`: Pura, Light Start, Lite White, Zymil…), even when saved as `liquid: false`; and every scanned item that is still a solid offers ml as a second unit (owner: "mls option must come up"). Built-in library foods are unchanged. The scanner's label-correction note and pack-weight default use `isLiquidFood`.
+- **Tests**: `src/lib/scannedLiquid331.test.js` — Pura Light Start with a "2000 g" pack opens in ml; a per-100 ml panel, an ml serving and a drinks category each make it ml; milk powder stays g; an already-saved Pura scan with `liquid: false` opens in ml; a scanned muesli bar opens in g with ml offered; butter/custard stay solid; built-in chicken gets no ml. 5 of 6 fail on the code before this change. Full suite passes.
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical

@@ -2341,6 +2341,22 @@ function looksLikeDish(food) {
   return /\b(bar|chips|salad|chicken|beans?|wrap|sandwich|pot|bites?|pie)\b/i.test(name) || (food.defaultQty || 100) > 60;
 }
 
+// #331 (real client report): "Pura Light Start" — a milk whose name never
+// says "milk" — was scanned and opened in grams. Milk product names and
+// milk-only brands that don't contain a generic liquid word.
+const MILK_PRODUCT_RE = /\b(pura|zymil|light start|lite white|full cream|lactose free|skim|a2 milk|milklab|bonsoy|vitasoy|so good|oatly|big m|norco|pauls|harvey fresh|brownes|dairy farmers|devondale)\b/i;
+
+function nameLooksLiquid(name) {
+  if (/\bpowder\b/i.test(name)) return false;
+  if (STRONG_LIQUID_RE.test(name)) return true;
+  if (SOLID_OVERRIDE_RE.test(name)) return false;
+  if (/\b(butter|spread|block|slices?|grated|shredded|cream cheese|dip)\b/i.test(name)) return false;
+  return PLAIN_LIQUID_RE.test(name) || BEVERAGE_BRAND_RE.test(name) || MILK_PRODUCT_RE.test(name);
+}
+
+// A scanned product (Open Food Facts, or one a client entered from a scan).
+const isScanned = (food) => !!(food.fromBarcode || food.barcode);
+
 export function isLiquidFood(food) {
   const name = food.name || "";
   // Real production bug: a barcode-scanned BBQ sauce defaulted to grams
@@ -2350,10 +2366,14 @@ export function isLiquidFood(food) {
   // runs before — and overrides — the explicit liquid/solid flags below.
   if (CONDIMENT_RE.test(name) && !looksLikeDish(food)) return true;
   if (food.liquid === true) return true;
-  if (food.liquid === false) return false;
+  // #331: a scanned drink whose listing gives its pack in grams (or was
+  // saved that way before this fix) still opens in ml when its name says
+  // it's a milk/juice/drink.
+  if (food.liquid === false) return isScanned(food) && nameLooksLiquid(name);
   if (/\bpowder\b/i.test(name)) return false;
   if (STRONG_LIQUID_RE.test(name)) return true;
   if (SOLID_OVERRIDE_RE.test(name)) return false;
+  if (isScanned(food)) return nameLooksLiquid(name);
   return PLAIN_LIQUID_RE.test(name) || BEVERAGE_BRAND_RE.test(name);
 }
 
@@ -2451,6 +2471,9 @@ export function unitsFor(food) {
   const base = liquid ? UNIT_DEFS.ml : UNIT_DEFS.g;
   const list = [base];
   if (food.customUnit) list.push({ id: "piece", ...food.customUnit });
+  // #331 (owner): every scanned item offers ml, so a drink the scan read
+  // as a solid can still be logged in ml.
+  if (!liquid && isScanned(food)) list.push(UNIT_DEFS.ml);
   [...autoUnitIds(food, liquid), ...(food.units || [])].forEach((id) => {
     if (UNIT_DEFS[id] && id !== base.id && !list.some((u) => u.id === id)) list.push(UNIT_DEFS[id]);
   });
