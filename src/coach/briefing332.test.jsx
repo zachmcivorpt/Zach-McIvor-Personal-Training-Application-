@@ -160,36 +160,55 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("Overview Briefing button (#332)", () => {
-  it("opens the briefing full screen, reads it aloud from the tap, and rows open the client", async () => {
+describe("Overview HUD: the briefing lives on Overview (#332, #333)", () => {
+  it("the core speaks the briefing from the tap, shows no words, and tapping again stops it", async () => {
     const { default: CoachDashboard } = await import("./CoachDashboard");
-    const onOpenClient = vi.fn();
-    render(<CoachDashboard onNavigate={vi.fn()} onOpenClient={onOpenClient} showToast={vi.fn()} />);
-    expect(screen.queryByTestId("coach-briefing")).toBeNull();
-    fireEvent.click(screen.getByTestId("briefing-button"));
-    const page = screen.getByTestId("coach-briefing");
-    expect(page.parentElement).toBe(document.body); // portalled over the console bars
+    render(<CoachDashboard onNavigate={vi.fn()} onOpenClient={vi.fn()} showToast={vi.fn()} />);
+    const core = screen.getByTestId("briefing-button");
+    expect(screen.queryByTestId("coach-briefing")).toBeNull(); // no separate page any more
+    expect(core.getAttribute("aria-label")).toBe("Play your briefing");
+    fireEvent.click(core);
     expect(spoken[0]).toBe("Good morning, Zach. Here's your day.");
     expect(spoken).toContain("Alex is yet to complete Push.");
-    // Figures: 1/2 sessions, 1/3 food, 2 in the inbox
-    expect(within(screen.getByTestId("briefing-figures")).getByText("1/2")).toBeTruthy();
-    expect(within(screen.getByTestId("briefing-figures")).getByText("1/3")).toBeTruthy();
-    expect(within(screen.getByTestId("briefing-figures")).getByText("2")).toBeTruthy();
-    // Stop turns the voice off and is remembered
-    fireEvent.click(screen.getByTestId("briefing-voice"));
+    expect(core.getAttribute("data-speaking")).toBe("true");
+    expect(screen.getByTestId("voice-strip")).toBeTruthy();
+    // the words are heard, never shown
+    expect(document.body.textContent).not.toContain("Here's your day");
+    expect(document.body.textContent).not.toContain("is yet to complete Push");
+    fireEvent.click(core);
     expect(window.speechSynthesis.cancel).toHaveBeenCalled();
-    expect(localStorage.getItem("apexBriefingVoice")).toBe("off");
-    // A check-in row opens the client's Check-ins tab and closes the briefing
-    fireEvent.click(within(screen.getByTestId("briefing-inbox")).getByText("Cy Moss"));
+    expect(core.getAttribute("data-speaking")).toBe("false");
+    expect(screen.queryByTestId("voice-strip")).toBeNull();
+  });
+
+  it("the core's rings and the readouts are today's data", async () => {
+    const { default: CoachDashboard } = await import("./CoachDashboard");
+    render(<CoachDashboard onNavigate={vi.fn()} onOpenClient={vi.fn()} showToast={vi.fn()} />);
+    // 2 sessions today, 1 done → 2 segments, 1 lit
+    const ring = screen.getByTestId("hud-session-ring");
+    expect(ring.querySelectorAll("path").length).toBe(2);
+    expect(ring.querySelectorAll('[data-lit="true"]').length).toBe(1);
+    expect(screen.getByTestId("hud-food-arc")).toBeTruthy(); // 1 of 3 logged food
+    expect(screen.getByTestId("readout-sessions").textContent).toMatch(/^1\/2Sessions today/);
+    expect(screen.getByTestId("readout-food").textContent).toMatch(/^1\/3Logged food/);
+    expect(screen.getByTestId("hud-summary").textContent).toMatch(/1 session yet to complete · 2 waiting on you/);
+  });
+
+  it("Today lists sessions and who's waiting, by name, and each row opens the right place", async () => {
+    const { default: CoachDashboard } = await import("./CoachDashboard");
+    const onOpenClient = vi.fn();
+    const onNavigate = vi.fn();
+    render(<CoachDashboard onNavigate={onNavigate} onOpenClient={onOpenClient} showToast={vi.fn()} />);
+    const ops = screen.getByTestId("today-ops");
+    const sessions = within(ops).getAllByTestId("ops-session");
+    expect(sessions.map((r) => r.textContent)).toEqual(["Alex Hart — Yet to completePush", "Bo Lee — DoneLegs"]);
+    fireEvent.click(sessions[0]);
+    expect(onOpenClient).toHaveBeenCalledWith("a", { tab: "training" });
+    fireEvent.click(within(ops).getByTestId("ops-checkin"));
     expect(onOpenClient).toHaveBeenCalledWith("c", { tab: "checkins" });
-    expect(screen.queryByTestId("coach-briefing")).toBeNull();
-    // Voice off is remembered: reopening stays quiet
-    spoken.length = 0;
-    fireEvent.click(screen.getByTestId("briefing-button"));
-    expect(screen.getByTestId("coach-briefing")).toBeTruthy();
-    expect(spoken).toEqual([]);
-    fireEvent.click(screen.getByLabelText("Close briefing"));
-    expect(screen.queryByTestId("coach-briefing")).toBeNull();
+    fireEvent.click(within(ops).getByTestId("ops-message"));
+    expect(onNavigate).toHaveBeenCalledWith("messages");
+    expect(within(ops).getByTestId("ops-food").textContent).toMatch(/Bo Lee, Cy Moss/);
   });
 });
 
@@ -201,18 +220,5 @@ describe("briefing voice (#332)", () => {
     expect(pickVoice([v("Karen", "en-AU"), v("Daniel (Enhanced)", "en-GB")]).name).toBe("Daniel (Enhanced)");
     expect(pickVoice([v("Lee (Premium)", "en-AU"), v("Karen (Enhanced)", "en-AU")]).name).toBe("Lee (Premium)");
     expect(pickVoice([v("Thomas", "fr-FR")])).toBeNull();
-  });
-});
-
-describe("briefing is spoken, not written (#332 owner)", () => {
-  it("speaks the rundown but never puts its sentences on the page", async () => {
-    const { default: CoachDashboard } = await import("./CoachDashboard");
-    render(<CoachDashboard onNavigate={vi.fn()} onOpenClient={vi.fn()} showToast={vi.fn()} />);
-    fireEvent.click(screen.getByTestId("briefing-button"));
-    const page = screen.getByTestId("coach-briefing");
-    expect(spoken[0]).toBe("Good morning, Zach. Here's your day.");
-    expect(page.textContent).not.toContain("Here's your day");
-    expect(page.textContent).not.toContain("is yet to complete");
-    expect(within(page).getByTestId("briefing-figures")).toBeTruthy();
   });
 });

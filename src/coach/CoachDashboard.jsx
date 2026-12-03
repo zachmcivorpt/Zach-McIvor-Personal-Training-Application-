@@ -8,13 +8,13 @@ import { resolveNutritionTargets } from "../lib/nutritionTargets";
 import { computeApexInsights } from "../lib/apexInsights";
 import { buildRecentActivity } from "../lib/recentActivity";
 import { MEASURE_BLUE, CLIENT_DARK_BG, CLIENT_DARK_BORDER, GOAL_GREEN, OVER_RED } from "../theme";
-import { DarkPage, DarkPanel, SHEET_GLASS, GlassButton } from "./darkUI";
+import { DarkPage, DarkPanel, SHEET_GLASS } from "./darkUI";
 import { phaseAlert, mealPlanAlert, recentMissedSession, daysBetweenKeys, NEEDS_ATTENTION_MAX_AGE_DAYS } from "./endingSoon";
-import { BevelGlassMark, GLASS_HEADING_STYLE } from "../components/GlassMark";
+import { GLASS_HEADING_STYLE } from "../components/GlassMark";
 import CommandCentre from "./CommandCentre";
-import CoachBriefing, { useBriefingVoice } from "./CoachBriefing";
 import { buildBriefing } from "./briefing";
-import { voiceEnabled } from "./briefingVoice";
+import { voiceSupported } from "./briefingVoice";
+import { HudCore, HudClock, HudHead, HudReadout, TodayOps, VoiceStrip, HUD_RULE, useBriefingVoice } from "./OverviewHud";
 
 import {
   CalendarClock,
@@ -27,7 +27,6 @@ import {
   Trash2,
   Sparkles,
   CheckCircle2,
-  AudioLines,
 } from "lucide-react";
 
 function timeOfDayGreeting() {
@@ -483,38 +482,9 @@ function CoachNotesCard({ currentUser, updateUser, showToast }) {
   );
 }
 
-// Section title over a thin rule, for the Overview's open (unboxed) lists.
-function SectionHead({ title, meta }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 mb-2.5">
-      <h2 className="text-white text-[17px] font-semibold tracking-[-0.01em]">{title}</h2>
-      {meta && <span className="text-white/50 text-[13px] truncate">{meta}</span>}
-    </div>
-  );
-}
-
-// Frosted-glass number tile over the hero photo's fade.
-function GlassTile({ value, label, onClick, accent = false }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      // flex + justify-start: every tile's number sits at the same height
-      // whether its label takes one line or two (a button centres its
-      // content vertically by default).
-      className="flex flex-col justify-start items-start text-left rounded-2xl px-3.5 py-3 active:scale-[0.97] transition-transform"
-      style={{
-        backgroundColor: accent ? "rgba(47,143,255,0.10)" : "rgba(255,255,255,0.025)",
-        border: `1px solid ${accent ? "rgba(47,143,255,0.40)" : "rgba(255,255,255,0.16)"}`,
-        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.06)",
-        backdropFilter: "blur(4px)",
-        WebkitBackdropFilter: "blur(4px)",
-      }}
-    >
-      <span className="block text-white text-[24px] font-semibold tracking-[-0.02em] leading-none tabular-nums">{value}</span>
-      <span className={`block text-[11.5px] leading-snug mt-1.5 ${accent ? "text-white/85" : "text-white/60"}`}>{label}</span>
-    </button>
-  );
+// Smooth scroll to a section on this page (the HUD readouts).
+function scrollToId(id) {
+  document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary, showToast }) {
@@ -531,8 +501,7 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
   // inside the page (a scroll inside a scroll on iPhone).
   const [showAllAttention, setShowAllAttention] = useState(false);
   const [showAllActivity, setShowAllActivity] = useState(false); // the tapped APEX Insight row, for its detail sheet
-  const [briefing, setBriefing] = useState(null); // #332: the open briefing (built on tap)
-  const briefingVoice = useBriefingVoice();
+  const briefingVoice = useBriefingVoice(); // #332/#333: the HUD core speaks the briefing
   const exercisesById = useMemo(() => Object.fromEntries((db.exercises || []).map((e) => [e.id, e])), [db.exercises]);
 
   // "Needs Attention" — clients going quiet, a missed session that hasn't
@@ -680,68 +649,125 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
   });
   const pendingCheckins = pendingCheckinList.length;
 
-  // #332: the Briefing button builds the rundown from what's loaded now and
-  // starts reading it inside the tap (iOS only starts speech from a gesture).
+  // #332/#333: the briefing is built live from what's loaded (it also feeds
+  // the HUD core, the readouts and Today), and the core speaks it — started
+  // inside the tap (iOS only starts speech from a gesture).
   const briefingReady = dbReady && usersReady;
-  function openBriefing() {
-    if (!briefingReady) return;
-    const b = buildBriefing({ clients: active, db, todayKey, now: Date.now(), exercisesById, attention: visibleNeedsAttention, coachName: currentUser?.name?.split(" ")[0] || "" });
-    setBriefing(b);
-    if (voiceEnabled()) briefingVoice.start(b.script);
+  const briefing = briefingReady
+    ? buildBriefing({ clients: active, db, todayKey, now: Date.now(), exercisesById, attention: visibleNeedsAttention, coachName: currentUser?.name?.split(" ")[0] || "" })
+    : null;
+  const canSpeak = voiceSupported();
+  function toggleBriefing() {
+    if (!briefing) return;
+    if (briefingVoice.speaking) briefingVoice.stop();
+    else briefingVoice.start(briefing.script);
   }
+  const dueToday = briefing ? briefing.today.sessions.length - briefing.today.sessionsDone : 0;
+  const waitingOnYou = briefing ? briefing.inbox.messages.length + briefing.inbox.checkins.length : 0;
+  const hudSummary = !briefing
+    ? "Bringing your roster online…"
+    : [
+        visibleNeedsAttention.length ? `${visibleNeedsAttention.length} need${visibleNeedsAttention.length === 1 ? "s" : ""} you` : null,
+        dueToday ? `${dueToday} session${dueToday === 1 ? "" : "s"} yet to complete` : null,
+        waitingOnYou ? `${waitingOnYou} waiting on you` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ") || "All systems nominal. Nothing needs you right now.";
+  const todayShort = new Date().toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" });
 
   // ---- recent activity feed, merged across every active client ----
   const recentActivity = buildRecentActivity(active, db, resolveNutritionTargets);
 
   return (
     <DarkPage padded={false}>
-      {/* Hero (#225, #226 owner): open on the page — no photo, no box — with
-          a bevelled frosted-glass APEX mark in the background to the right
-          and the greeting + count in matching glass type. Every number is a
-          button to the same place its old stat tile went. */}
-      <div className="relative overflow-x-clip px-4 md:px-0 pt-4 pb-1 sm:pt-7 min-h-[124px] sm:min-h-[220px]" data-testid="overview-hero">
-        <div className="absolute pointer-events-none right-0 -top-4 sm:right-6 sm:-top-14" role="img" aria-label="APEX" data-testid="overview-mark">
-          <span className="sm:hidden">
-            <BevelGlassMark size={130} />
-          </span>
-          <span className="hidden sm:block">
-            <BevelGlassMark size={300} />
-          </span>
-        </div>
-        <div className="relative pr-28 sm:pr-[320px]">
+      {/* Overview HUD (#333, owner: "Jarvis, Tony Stark futuristic
+          engineering"). Status line, then the hero: greeting + count on the
+          left, the arc-reactor core on the right — its rings are today's
+          sessions and food logs, and tapping it speaks the briefing (#332,
+          words never on screen). Hero stays open on the page: no photo, no
+          box (#225); nothing sticks out past the edge (#229). */}
+      <div className="relative flex items-center gap-2 px-4 md:px-0 pt-1 text-[10px] sm:text-[10.5px] font-bold tracking-[0.18em] uppercase text-white/45" data-testid="hud-status">
+        <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: briefingReady ? GOAL_GREEN : "rgba(255,255,255,0.3)", boxShadow: briefingReady ? `0 0 6px ${GOAL_GREEN}` : "none" }} aria-hidden="true" />
+        <span className="truncate">APEX · {briefingReady ? "Systems online" : "Syncing"}</span>
+        <span className="ml-auto shrink-0 tabular-nums">
+          <HudClock /> · {todayShort}
+        </span>
+      </div>
+
+      <div className="relative overflow-x-clip px-4 md:px-0 pt-3 sm:pt-5 pb-1 flex items-start justify-between gap-3 sm:gap-8" data-testid="overview-hero">
+        <div className="relative min-w-0 flex-1 pt-1 sm:pt-4">
           <h1 className="text-[20px] sm:text-[30px] font-semibold tracking-[-0.02em] leading-tight" style={GLASS_HEADING_STYLE}>
             {timeOfDayGreeting()}, {currentUser?.name?.split(" ")[0] || "Coach"}
           </h1>
-          <p className="text-white/70 text-[12.5px] sm:text-[13.5px] mt-1">Your roster and what needs your attention.</p>
-        </div>
-        <div className="relative flex items-end gap-4 mt-3 sm:mt-4">
-          <button
-            type="button"
-            onClick={() => onNavigate("clients")}
-            aria-label={`${active.length} active clients`}
-            className="text-[44px] sm:text-[56px] font-semibold tracking-[-0.05em] leading-[0.9] tabular-nums"
-            style={GLASS_HEADING_STYLE}
-          >
-            {usersReady ? active.length : "–"}
-          </button>
-          <div className="pb-1.5 text-[13px] leading-snug">
-            <button type="button" onClick={() => onNavigate("clients")} className="block text-white/75 text-left">
-              active clients{newActiveThisWeek > 0 && <span style={{ color: MEASURE_BLUE }}> · +{newActiveThisWeek} this week</span>}
+          <p className="text-white/70 text-[12.5px] sm:text-[13.5px] mt-1" data-testid="hud-summary">
+            {hudSummary}
+          </p>
+          <div className="relative flex items-end gap-3 sm:gap-4 mt-3 sm:mt-5">
+            <button
+              type="button"
+              onClick={() => onNavigate("clients")}
+              aria-label={`${active.length} active clients`}
+              className="text-[44px] sm:text-[56px] font-semibold tracking-[-0.05em] leading-[0.9] tabular-nums"
+              style={GLASS_HEADING_STYLE}
+            >
+              {usersReady ? active.length : "–"}
             </button>
+            <div className="pb-1.5 text-[13px] leading-snug min-w-0">
+              <button type="button" onClick={() => onNavigate("clients")} className="block text-white/75 text-left">
+                active clients{newActiveThisWeek > 0 && <span style={{ color: MEASURE_BLUE }}> · +{newActiveThisWeek} this week</span>}
+              </button>
+            </div>
+          </div>
+          {/* What the core's rings mean (iPad / desktop, where there's room). */}
+          {briefingReady && (
+            <div className="hidden sm:flex flex-wrap gap-x-6 gap-y-2 mt-6 text-[10.5px] font-bold tracking-[0.14em] uppercase text-white/45" data-testid="hud-legend">
+              <span className="flex items-center gap-2">
+                <span className="w-4 h-[3px] rounded-full" style={{ backgroundColor: MEASURE_BLUE, boxShadow: "0 0 6px rgba(47,143,255,0.9)" }} aria-hidden="true" />
+                Outer ring · sessions {briefing.today.sessionsDone}/{briefing.today.sessions.length}
+              </span>
+              <span className="flex items-center gap-2">
+                <span className="w-4 h-[3px] rounded-full" style={{ backgroundColor: "rgba(47,143,255,0.35)" }} aria-hidden="true" />
+                Inner ring · food logged {briefing.today.foodLogged.length}/{briefing.clientCount}
+              </span>
+              <span className="flex items-center gap-2">
+                <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: OVER_RED }} aria-hidden="true" />
+                Red pips · need you {visibleNeedsAttention.length}
+              </span>
+            </div>
+          )}
+          <div className="mt-4 min-h-[20px]">
+            {briefingVoice.speaking ? (
+              <VoiceStrip speaking line={briefingVoice.line} total={briefing?.script.length || 0} onStop={briefingVoice.stop} />
+            ) : (
+              canSpeak && (
+                <button type="button" onClick={toggleBriefing} disabled={!briefingReady} className="text-left text-[10.5px] font-bold tracking-[0.16em] uppercase disabled:opacity-40" style={{ color: MEASURE_BLUE }} data-testid="briefing-hint">
+                  Tap the core · Briefing
+                </button>
+              )
+            )}
           </div>
         </div>
-        {/* #332: the briefing — a spoken rundown of the roster and today. */}
-        <GlassButton tone="blue" onClick={openBriefing} disabled={!briefingReady} className="relative mt-4 h-10 px-4" aria-label="Open your briefing" data-testid="briefing-button">
-          <AudioLines size={15} />
-          BRIEFING
-        </GlassButton>
+        <div className="relative shrink-0 -mt-1">
+          <HudCore
+            sessionsTotal={briefing?.today.sessions.length || 0}
+            sessionsDone={briefing?.today.sessionsDone || 0}
+            foodShare={briefing && briefing.clientCount ? briefing.today.foodLogged.length / briefing.clientCount : 0}
+            attentionCount={briefingReady ? visibleNeedsAttention.length : 0}
+            speaking={briefingVoice.speaking}
+            ready={briefingReady}
+            onToggle={toggleBriefing}
+          />
+        </div>
       </div>
 
-      {/* Three frosted-glass tiles. A dash until the
-          data is in, so a cold open doesn't show "0" and then jump. */}
-      <div className="relative grid grid-cols-3 gap-2 mx-3.5 md:mx-0 mt-4 mb-6">
-        <GlassTile value={dbReady ? (db.challenges || []).length : "–"} label="Challenges" onClick={() => onNavigate("challenges")} />
-        <GlassTile
+      {/* Telemetry: six readouts. A dash until the data is in (no "0" that
+          jumps). The three original tiles keep their destinations (#115);
+          the new ones jump to their section on this page. */}
+      <div className="relative grid grid-cols-3 md:grid-cols-6 gap-2 mx-3.5 md:mx-0 mt-5 mb-8" data-testid="hud-telemetry">
+        <HudReadout testId="readout-sessions" value={briefingReady ? briefing.today.sessionsDone : "–"} unit={briefingReady ? `/${briefing.today.sessions.length}` : null} label="Sessions today" onClick={() => scrollToId("hud-ops")} />
+        <HudReadout testId="readout-food" value={briefingReady ? briefing.today.foodLogged.length : "–"} unit={briefingReady ? `/${briefing.clientCount}` : null} label="Logged food" onClick={() => scrollToId("hud-command-centre")} />
+        <HudReadout testId="readout-attention" value={briefingReady ? visibleNeedsAttention.length : "–"} label="Need you" tone={briefingReady && visibleNeedsAttention.length > 0 ? "red" : undefined} onClick={() => scrollToId("hud-attention")} />
+        <HudReadout
           value={dbReady ? pendingCheckins : "–"}
           label="Check-ins to review"
           onClick={() => {
@@ -754,48 +780,91 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
             }
           }}
         />
-        <GlassTile value={dbReady ? awaitingReply : "–"} label="Messages to reply" onClick={() => onNavigate("messages")} />
+        <HudReadout value={dbReady ? awaitingReply : "–"} label="Messages to reply" onClick={() => onNavigate("messages")} />
+        <HudReadout value={dbReady ? (db.challenges || []).length : "–"} label="Challenges" onClick={() => onNavigate("challenges")} />
       </div>
 
-      {/* Coach's notes sit above Needs attention, then Training / Nutrition (#227, #265 owner). */}
-      <div className="relative mx-4 md:mx-0 mb-7" data-testid="coach-notes">
-        <CoachNotesCard currentUser={currentUser} updateUser={updateUser} showToast={showToast} />
-      </div>
-
-      <section className="relative mx-4 md:mx-0 mb-7">
-        <SectionHead title="Needs attention" meta={visibleNeedsAttention.length > 0 ? String(visibleNeedsAttention.length) : null} />
-        <div className="border-t" style={{ borderColor: "rgba(255,255,255,0.22)" }}>
-          {visibleNeedsAttention.length === 0 ? (
-            // Calm system-status panel, not a boring grey alert box — a
-            // quiet confirmation that everything's fine, same restrained
-            // language as the rest of the page rather than a dead end.
-            <div className="flex flex-col items-center text-center py-8">
-              <div className="w-11 h-11 rounded-full flex items-center justify-center mb-3 border" style={{ backgroundColor: "rgba(34,197,94,0.08)", borderColor: "rgba(34,197,94,0.2)" }}>
-                <CheckCircle2 size={20} style={{ color: GOAL_GREEN }} />
-              </div>
-              <p className="text-white text-xs font-bold tracking-[0.12em] uppercase">All clients are on track</p>
-              <p className="text-white text-xs mt-1.5">Nothing needs your attention right now.</p>
+      {/* Ops grid: phone stacked; iPad two columns (Today + notes | Needs
+          attention, the feed across both); desktop three columns with the
+          live feed on the right. Coach's notes stay before Needs attention
+          (#227). */}
+      <div className="relative grid gap-x-8 md:grid-cols-2 xl:grid-cols-12 mx-4 md:mx-0">
+        <div className="min-w-0 xl:col-span-4">
+          <section className="relative mb-8 scroll-mt-20" id="hud-ops">
+            <HudHead code="01" title="Today" meta={briefingReady && briefing.today.sessions.length ? `${briefing.today.sessions.length} scheduled` : null} />
+            <div className="border-t" style={{ borderColor: HUD_RULE }}>
+              <TodayOps briefing={briefing} ready={briefingReady} onOpenClient={onOpenClient} onNavigate={onNavigate} />
             </div>
-          ) : (
-            <>
-              {(showAllAttention ? visibleNeedsAttention : visibleNeedsAttention.slice(0, 8)).map((a) => (
-                <NeedsAttentionRow key={a.id} alert={a} onDismiss={() => dismissAlert(a.id)} onOpen={setViewingApexAlert} onOpenClient={onOpenClient} />
-              ))}
-              {visibleNeedsAttention.length > 8 && (
-                <button type="button" onClick={() => setShowAllAttention((v) => !v)} className="w-full py-3 text-[13px] font-semibold" style={{ color: MEASURE_BLUE }} data-testid="attention-more">
-                  {showAllAttention ? "Show fewer" : `Show all ${visibleNeedsAttention.length}`}
-                </button>
-              )}
-              <p className="text-white text-[10px] text-center pt-1 pb-1">Swipe an item left to dismiss it for a week</p>
-            </>
-          )}
+          </section>
+          <div className="relative mb-8" data-testid="coach-notes">
+            <CoachNotesCard currentUser={currentUser} updateUser={updateUser} showToast={showToast} />
+          </div>
         </div>
-      </section>
+        <div className="min-w-0 xl:col-span-5">
+          <section className="relative mb-8 min-w-0 scroll-mt-20" id="hud-attention" data-testid="hud-attention">
+            <HudHead code="02" title="Needs attention" meta={visibleNeedsAttention.length > 0 ? String(visibleNeedsAttention.length) : null} />
+            <div className="border-t" style={{ borderColor: "rgba(255,255,255,0.22)" }}>
+              {visibleNeedsAttention.length === 0 ? (
+                // Calm system-status panel, not a boring grey alert box — a
+                // quiet confirmation that everything's fine, same restrained
+                // language as the rest of the page rather than a dead end.
+                <div className="flex flex-col items-center text-center py-8">
+                  <div className="w-11 h-11 rounded-full flex items-center justify-center mb-3 border" style={{ backgroundColor: "rgba(34,197,94,0.08)", borderColor: "rgba(34,197,94,0.2)" }}>
+                    <CheckCircle2 size={20} style={{ color: GOAL_GREEN }} />
+                  </div>
+                  <p className="text-white text-xs font-bold tracking-[0.12em] uppercase">All clients are on track</p>
+                  <p className="text-white text-xs mt-1.5">Nothing needs your attention right now.</p>
+                </div>
+              ) : (
+                <>
+                  {(showAllAttention ? visibleNeedsAttention : visibleNeedsAttention.slice(0, 8)).map((a) => (
+                    <NeedsAttentionRow key={a.id} alert={a} onDismiss={() => dismissAlert(a.id)} onOpen={setViewingApexAlert} onOpenClient={onOpenClient} />
+                  ))}
+                  {visibleNeedsAttention.length > 8 && (
+                    <button type="button" onClick={() => setShowAllAttention((v) => !v)} className="w-full py-3 text-[13px] font-semibold" style={{ color: MEASURE_BLUE }} data-testid="attention-more">
+                      {showAllAttention ? "Show fewer" : `Show all ${visibleNeedsAttention.length}`}
+                    </button>
+                  )}
+                  <p className="text-white text-[10px] text-center pt-1 pb-1">Swipe an item left to dismiss it for a week</p>
+                </>
+              )}
+            </div>
+          </section>
+
+        </div>
+        <section className="relative mb-8 min-w-0 md:col-span-2 xl:col-span-3" data-testid="hud-feed">
+          <HudHead code="03" title="Recent activity" meta="Live feed" />
+          <div className="border-t md:max-h-[420px] xl:max-h-[640px] md:overflow-y-auto" style={{ borderColor: "rgba(255,255,255,0.22)" }} data-testid="recent-activity">
+            {recentActivity.length === 0 ? (
+              <p className="text-white text-sm text-center py-8">Nothing yet — activity from your clients will show up here.</p>
+            ) : (
+              <div className="md:columns-2 md:gap-x-8 xl:columns-1">
+                {recentActivity.map((item, i) => (
+                  <ActivityItem
+                    key={i}
+                    hiddenOnPhone={!showAllActivity && i >= 6}
+                    item={item}
+                    onClick={() => (item.type === "weighin" ? onOpenClient?.(item.clientId, { tab: "progress" }) : setViewingActivity(item))}
+                  />
+                ))}
+              </div>
+            )}
+            {recentActivity.length > 6 && (
+              <button type="button" onClick={() => setShowAllActivity((v) => !v)} className="md:hidden w-full py-3 text-[13px] font-semibold" style={{ color: MEASURE_BLUE }} data-testid="activity-more">
+                {showAllActivity ? "Show less" : `Show ${recentActivity.length - 6} more`}
+              </button>
+            )}
+          </div>
+        </section>
+
+      </div>
 
       {/* Training and Nutrition command centre (#265, owner): every active
           client's training and today's nutrition, side by side on wide
           screens, stacked on phones; below Coach's notes and Needs attention (owner). */}
+      <div id="hud-command-centre" className="scroll-mt-20">
       <CommandCentre clients={active} db={db} todayKey={todayKey} ready={dbReady && usersReady} onOpenClient={onOpenClient} showToast={showToast} />
+      </div>
 
       {/* A client's own save (nutrition, workout, weigh-in, habit, check-in)
           can fail silently on their end — the only way a coach used to find
@@ -851,31 +920,6 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
         </DarkPanel>
       )}
 
-      <section className="relative mx-4 md:mx-0 mb-7">
-        <SectionHead title="Recent activity" meta="Your latest client activity" />
-        <div className="border-t md:max-h-[420px] md:overflow-y-auto" style={{ borderColor: "rgba(255,255,255,0.22)" }} data-testid="recent-activity">
-          {recentActivity.length === 0 ? (
-            <p className="text-white text-sm text-center py-8">Nothing yet — activity from your clients will show up here.</p>
-          ) : (
-            <div className="md:columns-2 md:gap-x-8">
-              {recentActivity.map((item, i) => (
-                <ActivityItem
-                  key={i}
-                  hiddenOnPhone={!showAllActivity && i >= 6}
-                  item={item}
-                  onClick={() => (item.type === "weighin" ? onOpenClient?.(item.clientId, { tab: "progress" }) : setViewingActivity(item))}
-                />
-              ))}
-            </div>
-          )}
-          {recentActivity.length > 6 && (
-            <button type="button" onClick={() => setShowAllActivity((v) => !v)} className="md:hidden w-full py-3 text-[13px] font-semibold" style={{ color: MEASURE_BLUE }} data-testid="activity-more">
-              {showAllActivity ? "Show less" : `Show ${recentActivity.length - 6} more`}
-            </button>
-          )}
-        </div>
-      </section>
-
       <BottomSheet
         open={!!viewingActivity}
         onClose={() => setViewingActivity(null)}
@@ -906,7 +950,6 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
         )}
       </BottomSheet>
 
-      <CoachBriefing open={!!briefing} briefing={briefing} voice={briefingVoice} onClose={() => { briefingVoice.stop(); setBriefing(null); }} onOpenClient={onOpenClient} onNavigate={onNavigate} />
 
       <ApexInsightSheet
         alert={viewingApexAlert}

@@ -161,3 +161,51 @@ input[type="date"] {
 input[type="date"]::-webkit-date-and-time-value {
   text-align: left;
 }
+
+/* Coach Overview HUD (#333): the core's rings turn slowly, faster while the
+   briefing speaks; the voice strip's bars move with it. Off for reduced motion. */
+@keyframes apex-hud-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes apex-hud-wave {
+  0%,
+  100% {
+    transform: scaleY(0.25);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+.apex-hud-spin,
+.apex-hud-spin-fast,
+.apex-hud-spin-rev,
+.apex-hud-spin-rev-fast {
+  transform-box: view-box;
+}
+.apex-hud-spin {
+  animation: apex-hud-spin 60s linear infinite;
+}
+.apex-hud-spin-fast {
+  animation: apex-hud-spin 9s linear infinite;
+}
+.apex-hud-spin-rev {
+  animation: apex-hud-spin 80s linear infinite reverse;
+}
+.apex-hud-spin-rev-fast {
+  animation: apex-hud-spin 6s linear infinite reverse;
+}
+.apex-hud-wave {
+  transform-origin: bottom;
+  animation: apex-hud-wave 0.9s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .apex-hud-spin,
+  .apex-hud-spin-fast,
+  .apex-hud-spin-rev,
+  .apex-hud-spin-rev-fast,
+  .apex-hud-wave {
+    animation: none;
+  }
+}
