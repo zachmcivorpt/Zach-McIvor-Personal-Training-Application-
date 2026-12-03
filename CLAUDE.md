@@ -124,6 +124,7 @@ rather than inventing new colors per screen:
   Check-ins, Messages) and open sections under thin rules. Every number
   keeps its old destination (#115).
 - **No Segments section on Overview** (#232, owner): removed for good; don't bring it back.
+- **Briefing** (#332, owner: "a Jarvis type situation"): the blue glass BRIEFING button under the active-client count opens `CoachBriefing.jsx` (portalled, `JARVIS_BACKDROP`): a spoken rundown (device speech only, `briefingVoice.js`, started inside the tap — iOS speaks only from a gesture; STOP remembered as `apexBriefingVoice`), the transcript lit line by line, three large figures, then Today / Last 24 hours / Inbox / This week / Needs attention as open rows that open the client. Every figure comes from `buildBriefing` (`briefing.js`) on the Overview's own helpers (`trainingSummary`, `hasFoodLogged`, the awaiting-reply gate, the filtered Needs attention list) — never a second set of rules. Keep `briefing332.test.jsx` passing.
 - **Training and Nutrition command centre** (#265, owner): two matching
   sections under Needs attention (`src/coach/CommandCentre.jsx`, maths in
   `commandCentre.js`), side by side from `xl`, stacked below. Built exactly

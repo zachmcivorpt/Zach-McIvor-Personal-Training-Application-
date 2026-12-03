@@ -8,10 +8,13 @@ import { resolveNutritionTargets } from "../lib/nutritionTargets";
 import { computeApexInsights } from "../lib/apexInsights";
 import { buildRecentActivity } from "../lib/recentActivity";
 import { MEASURE_BLUE, CLIENT_DARK_BG, CLIENT_DARK_BORDER, GOAL_GREEN, OVER_RED } from "../theme";
-import { DarkPage, DarkPanel, SHEET_GLASS } from "./darkUI";
+import { DarkPage, DarkPanel, SHEET_GLASS, GlassButton } from "./darkUI";
 import { phaseAlert, mealPlanAlert, recentMissedSession, daysBetweenKeys, NEEDS_ATTENTION_MAX_AGE_DAYS } from "./endingSoon";
 import { BevelGlassMark, GLASS_HEADING_STYLE } from "../components/GlassMark";
 import CommandCentre from "./CommandCentre";
+import CoachBriefing, { useBriefingVoice } from "./CoachBriefing";
+import { buildBriefing } from "./briefing";
+import { voiceEnabled } from "./briefingVoice";
 
 import {
   CalendarClock,
@@ -24,6 +27,7 @@ import {
   Trash2,
   Sparkles,
   CheckCircle2,
+  AudioLines,
 } from "lucide-react";
 
 function timeOfDayGreeting() {
@@ -527,6 +531,8 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
   // inside the page (a scroll inside a scroll on iPhone).
   const [showAllAttention, setShowAllAttention] = useState(false);
   const [showAllActivity, setShowAllActivity] = useState(false); // the tapped APEX Insight row, for its detail sheet
+  const [briefing, setBriefing] = useState(null); // #332: the open briefing (built on tap)
+  const briefingVoice = useBriefingVoice();
   const exercisesById = useMemo(() => Object.fromEntries((db.exercises || []).map((e) => [e.id, e])), [db.exercises]);
 
   // "Needs Attention" — clients going quiet, a missed session that hasn't
@@ -667,6 +673,16 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
   });
   const pendingCheckins = pendingCheckinList.length;
 
+  // #332: the Briefing button builds the rundown from what's loaded now and
+  // starts reading it inside the tap (iOS only starts speech from a gesture).
+  const briefingReady = dbReady && usersReady;
+  function openBriefing() {
+    if (!briefingReady) return;
+    const b = buildBriefing({ clients: active, db, todayKey, now: Date.now(), exercisesById, attention: visibleNeedsAttention, coachName: currentUser?.name?.split(" ")[0] || "" });
+    setBriefing(b);
+    if (voiceEnabled()) briefingVoice.start(b.script);
+  }
+
   // ---- recent activity feed, merged across every active client ----
   const recentActivity = buildRecentActivity(active, db, resolveNutritionTargets);
 
@@ -707,6 +723,11 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
             </button>
           </div>
         </div>
+        {/* #332: the briefing — a spoken rundown of the roster and today. */}
+        <GlassButton tone="blue" onClick={openBriefing} disabled={!briefingReady} className="relative mt-4 h-10 px-4" aria-label="Open your briefing" data-testid="briefing-button">
+          <AudioLines size={15} />
+          BRIEFING
+        </GlassButton>
       </div>
 
       {/* Three frosted-glass tiles. A dash until the
@@ -877,6 +898,8 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
           )
         )}
       </BottomSheet>
+
+      <CoachBriefing open={!!briefing} briefing={briefing} voice={briefingVoice} onClose={() => { briefingVoice.stop(); setBriefing(null); }} onOpenClient={onOpenClient} onNavigate={onNavigate} />
 
       <ApexInsightSheet
         alert={viewingApexAlert}
