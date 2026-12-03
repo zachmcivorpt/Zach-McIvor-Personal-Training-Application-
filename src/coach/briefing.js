@@ -14,6 +14,7 @@ import { trainingSummary } from "./commandCentre";
 
 export const BRIEFING_WINDOW_HOURS = 24;
 export const BRIEFING_ATTENTION_SPOKEN = 6;
+export const BRIEFING_OPENING = "Hey King, here's your overview for today.";
 
 const firstName = (c) => (c?.name || "").trim().split(/\s+/)[0] || "Client";
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -62,12 +63,6 @@ export function attentionSentence(a, nameOf) {
   }
 }
 
-function greetingFor(now) {
-  const h = new Date(now).getHours();
-  if (h < 12) return "Good morning";
-  if (h < 18) return "Good afternoon";
-  return "Good evening";
-}
 
 function longDate(todayKey) {
   const [y, m, d] = todayKey.split("-").map(Number);
@@ -171,7 +166,8 @@ export function buildBriefing({ clients, db, todayKey, now, exercisesById, atten
   // the coach, who's worth a check-in, then the wins.
   const nameOf = spokenNames(active);
   const script = [];
-  script.push(`${greetingFor(now)}${coachName ? `, ${coachName}` : ""}. Here's your day.`);
+  // Owner (#336): the briefing always opens with exactly this line.
+  script.push(BRIEFING_OPENING);
 
   const done = sessions.filter((x) => x.done);
   const due = sessions.filter((x) => !x.done);

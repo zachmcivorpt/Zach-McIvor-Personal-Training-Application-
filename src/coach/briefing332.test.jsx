@@ -72,7 +72,7 @@ describe("buildBriefing (#332)", () => {
     expect(b.week.missed.map((m) => [m.client.id, m.label])).toEqual([["a", "Lower"]]);
     // Spoken (#332 owner: names and what each needs, never headcounts)
     expect(b.script).toEqual([
-      "Good morning, Zach. Here's your day.",
+      "Hey King, here's your overview for today.",
       "Bo has completed Legs.",
       "Alex is yet to complete Push.",
       "Alex messaged you and is waiting on a reply.",
@@ -86,7 +86,7 @@ describe("buildBriefing (#332)", () => {
 
   it("a quiet day says so, never invents a figure", () => {
     const b = buildBriefing({ clients: [cy], db: { workoutLogs: {}, scheduledWorkouts: {}, nutritionLogs: {}, messages: {}, weighIns: {} }, todayKey: TODAY, now: NOW, exercisesById: {} });
-    expect(b.script).toEqual(["Good morning. Here's your day.", "No sessions are scheduled today.", "All quiet. Nothing needs you right now."]);
+    expect(b.script).toEqual(["Hey King, here's your overview for today.", "No sessions are scheduled today.", "All quiet. Nothing needs you right now."]);
     expect(b.week).toMatchObject({ done: 0, soFar: 0 });
   });
 
@@ -107,7 +107,7 @@ describe("buildBriefing (#332)", () => {
     ];
     const b = buildBriefing({ clients: [kate, john, geoff], db, todayKey: TODAY, now: NOW, exercisesById: {}, attention, coachName: "Zach" });
     expect(b.script).toEqual([
-      "Good morning, Zach. Here's your day.",
+      "Hey King, here's your overview for today.",
       "Kate has completed Upper.",
       "Geoff and John are yet to complete their sessions.",
       "Geoff hasn't logged nutrition in 4 days. Worth a check-in.",
@@ -168,12 +168,12 @@ describe("Overview HUD: the briefing lives on Overview (#332, #333)", () => {
     expect(screen.queryByTestId("coach-briefing")).toBeNull(); // no separate page any more
     expect(core.getAttribute("aria-label")).toBe("Play your briefing");
     fireEvent.click(core);
-    expect(spoken[0]).toBe("Good morning, Zach. Here's your day.");
+    expect(spoken[0]).toBe("Hey King, here's your overview for today.");
     expect(spoken).toContain("Alex is yet to complete Push.");
     expect(core.getAttribute("data-speaking")).toBe("true");
     expect(screen.getByTestId("voice-strip")).toBeTruthy();
     // the words are heard, never shown
-    expect(document.body.textContent).not.toContain("Here's your day");
+    expect(document.body.textContent).not.toContain("here's your overview for today");
     expect(document.body.textContent).not.toContain("is yet to complete Push");
     fireEvent.click(core);
     expect(window.speechSynthesis.cancel).toHaveBeenCalled();
@@ -230,12 +230,14 @@ describe("Overview HUD: the briefing lives on Overview (#332, #333)", () => {
 });
 
 describe("briefing voice (#332)", () => {
-  it("prefers an Enhanced / Premium English voice, then Australian, then British", async () => {
+  it("sounds like a butler: a British male voice first, then the best quality (#336)", async () => {
     const { pickVoice } = await import("./briefingVoice");
     const v = (name, lang) => ({ name, lang });
-    expect(pickVoice([v("Samantha", "en-US"), v("Karen", "en-AU"), v("Daniel", "en-GB")]).name).toBe("Karen");
-    expect(pickVoice([v("Karen", "en-AU"), v("Daniel (Enhanced)", "en-GB")]).name).toBe("Daniel (Enhanced)");
-    expect(pickVoice([v("Lee (Premium)", "en-AU"), v("Karen (Enhanced)", "en-AU")]).name).toBe("Lee (Premium)");
+    expect(pickVoice([v("Samantha (Premium)", "en-US"), v("Karen (Enhanced)", "en-AU"), v("Daniel", "en-GB")]).name).toBe("Daniel");
+    expect(pickVoice([v("Daniel", "en-GB"), v("Arthur (Enhanced)", "en-GB")]).name).toBe("Arthur (Enhanced)");
+    // no British male: best quality, British before Australian
+    expect(pickVoice([v("Karen", "en-AU"), v("Kate (Enhanced)", "en-GB")]).name).toBe("Kate (Enhanced)");
+    expect(pickVoice([v("Karen", "en-AU"), v("Serena", "en-GB")]).name).toBe("Serena");
     expect(pickVoice([v("Thomas", "fr-FR")])).toBeNull();
   });
 });

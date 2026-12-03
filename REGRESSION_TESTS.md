@@ -4232,6 +4232,11 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Fix**: one shared `HUD_GLASS` (OverviewHud.jsx) for the readouts and the notes: see-through fill with a top-down sheen, a lit top rim, a soft drop shadow, 16px radius, `blur(26px) saturate(180%)` + `-webkit-`; a soft blue `HudGlow` sits behind the notes and the readouts so the glass has light to bend. Ruled lines and the square corner brackets are gone (they fought the rounded glass); the Save button is glass with a blue rim; the caret is blue.
 - **Tests**: Overview's notes glass test (#227: the box carries the 4.5% white fill and a backdrop blur, never a solid charcoal) and the #334 notes / readout tests pass; checked in a browser at 390, 820 and 1440 wide (no sideways overflow). Full suite passes.
 
+### 336. Briefing opens "Hey King…" in a Jarvis-style voice (owner, 2026-12-03)
+
+- **Change** (owner: "does the thing say 'Hey King, here's your overview for today' and then go into the briefing? And does it sound like Jarvis?"): it opened "Good afternoon, Zach. Here's your day." and preferred an Australian voice. Now every briefing opens with exactly "Hey King, here's your overview for today." (`BRIEFING_OPENING`, briefing.js), and `pickVoice` (briefingVoice.js) picks a calm British male voice first (Daniel, Arthur, Oliver…), then Premium > Enhanced, then British > Australian > other English; rate 0.98, pitch 0.9. Device voices only — nothing goes to a speech service. The closer a downloaded Enhanced / Premium British male voice (iPhone: Settings → Accessibility → Spoken Content → Voices → English (UK)), the closer to Jarvis.
+- **Tests**: `briefing332.test.jsx` — every script starts with the exact line (it fails on the old greeting); a British male voice beats a Premium American / Enhanced Australian one, Enhanced Arthur beats plain Daniel, and without a British male it takes the best quality, British first. Full suite passes.
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical

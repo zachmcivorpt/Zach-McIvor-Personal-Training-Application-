@@ -25,19 +25,22 @@ export function setVoiceEnabled(on) {
   }
 }
 
-// The most natural English voice the device has: an Enhanced / Premium
-// download (iPhone, Mac) beats the compact default; then Australian, then
-// British, then any English. Else the device's default.
-const LANG_ORDER = ["en-AU", "en-GB", "en-US", "en-IE", "en-NZ"];
+// A Jarvis-style voice (#336, owner: "does it sound like Jarvis?"): a calm
+// British male voice, as natural as the device has. Order: a British male
+// voice (Daniel, Arthur, Oliver…), then Premium > Enhanced quality, then
+// British > Australian > other English. The device's own voices only.
+const LANG_ORDER = ["en-GB", "en-AU", "en-IE", "en-NZ", "en-US"];
+const BRITISH_MALE = /\b(daniel|arthur|oliver|george|malcolm|harry|jamie|reed|rocko|ralph|james)\b/i;
 export function pickVoice(voices) {
   const list = (voices || []).filter((v) => /^en[-_]/i.test(v.lang || ""));
   if (!list.length) return null;
-  const quality = (v) => (/premium/i.test(v.name) ? 2 : /enhanced|neural|natural/i.test(v.name) ? 1 : 0);
   const lang = (v) => {
     const i = LANG_ORDER.indexOf((v.lang || "").replace("_", "-"));
     return i === -1 ? LANG_ORDER.length : i;
   };
-  return list.slice().sort((a, b) => quality(b) - quality(a) || lang(a) - lang(b))[0];
+  const gbMale = (v) => (lang(v) === 0 && BRITISH_MALE.test(v.name || "") ? 1 : 0);
+  const quality = (v) => (/premium/i.test(v.name) ? 2 : /enhanced|neural|natural/i.test(v.name) ? 1 : 0);
+  return list.slice().sort((a, b) => gbMale(b) - gbMale(a) || quality(b) - quality(a) || lang(a) - lang(b))[0];
 }
 
 // Browsers load their voice list in the background; asking once early means
@@ -65,9 +68,9 @@ export function speakBriefing(lines, { onLine, onEnd } = {}) {
     if (voice) {
       u.voice = voice;
       u.lang = voice.lang;
-    } else u.lang = "en-AU";
-    u.rate = 1.02;
-    u.pitch = 0.95;
+    } else u.lang = "en-GB";
+    u.rate = 0.98; // measured, unhurried
+    u.pitch = 0.9; // a touch lower
     u.onstart = () => id === run && onLine?.(i);
     if (i === lines.length - 1) u.onend = () => id === run && onEnd?.();
     window.speechSynthesis.speak(u);
