@@ -14,7 +14,7 @@ import { GLASS_HEADING_STYLE } from "../components/GlassMark";
 import CommandCentre from "./CommandCentre";
 import { buildBriefing } from "./briefing";
 import { voiceSupported } from "./briefingVoice";
-import { HudCore, HudClock, HudHead, HudReadout, HudBracket, TodayOps, VoiceStrip, HUD_RULE, useBriefingVoice } from "./OverviewHud";
+import { HudCore, HudClock, HudHead, HudReadout, TodayOps, VoiceStrip, HUD_RULE, HUD_GLASS, HudGlow, useBriefingVoice } from "./OverviewHud";
 
 import {
   CalendarClock,
@@ -448,8 +448,8 @@ function CoachNotesCard({ currentUser, updateUser, showToast }) {
   }
 
   // HUD look (#334, owner: "clean up the coach's notes to look futuristic
-  // too"): numbered heading, a live save status, the note in a bracketed
-  // glass frame, a private / line-count footer.
+  // too"): numbered heading, a live save status, the note on the HUD's
+  // see-through glass (#335), a private / line-count footer.
   const status = saving ? { label: "Saving", color: MEASURE_BLUE } : dirty ? { label: "Unsaved", color: MEASURE_BLUE } : { label: "Saved", color: GOAL_GREEN };
   const lines = notes.trim() ? notes.trim().split(/\n/).length : 0;
   return (
@@ -467,14 +467,16 @@ function CoachNotesCard({ currentUser, updateUser, showToast }) {
           <button
             onClick={save}
             disabled={saving || !dirty}
-            className="relative h-7 px-3 text-[10.5px] font-bold tracking-[0.16em] uppercase disabled:opacity-35 transition-opacity"
-            style={{ color: MEASURE_BLUE, background: "rgba(47,143,255,0.08)", border: "1px solid rgba(47,143,255,0.45)" }}
+            className="relative h-7 px-3.5 rounded-lg text-[10.5px] font-bold tracking-[0.16em] uppercase disabled:opacity-35 transition-opacity"
+            style={{ ...HUD_GLASS, borderRadius: 8, color: MEASURE_BLUE, border: "1px solid rgba(47,143,255,0.45)" }}
           >
             {saving ? "Saving…" : "Save"}
           </button>
         </div>
       </div>
       <div className="relative">
+        <HudGlow className="-left-4 top-2 w-2/3 h-[80%]" />
+        <HudGlow className="right-0 -bottom-4 w-1/2 h-2/3 opacity-60" />
         <textarea
           value={notes}
           onChange={(e) => {
@@ -483,21 +485,11 @@ function CoachNotesCard({ currentUser, updateUser, showToast }) {
           }}
           placeholder="Plans, reminders, follow-ups…"
           rows={5}
-          className="relative block w-full px-4 py-3.5 text-[14px] leading-relaxed text-white outline-none placeholder:text-white/35 resize-none"
-          // Frosted glass like the readouts and the rest of the console (#227).
-          style={{
-            background: "rgba(255,255,255,0.045)",
-            border: "1px solid rgba(255,255,255,0.08)",
-            boxShadow: "inset 0 1px 0 rgba(255,255,255,0.07)",
-            backdropFilter: "blur(18px)",
-            WebkitBackdropFilter: "blur(18px)",
-            backgroundImage: "repeating-linear-gradient(transparent, transparent 22.5px, rgba(47,143,255,0.06) 22.5px, rgba(47,143,255,0.06) 23.5px)",
-            backgroundPosition: "0 13px",
-          }}
+          className="relative block w-full px-4 py-3.5 text-[14px] leading-relaxed text-white outline-none placeholder:text-white/40 resize-none focus:!border-[rgba(47,143,255,0.45)]"
+          // The same see-through glass as the readouts (HUD_GLASS, #335) —
+          // never a solid block. Transparent text area on it.
+          style={{ ...HUD_GLASS, caretColor: MEASURE_BLUE }}
         />
-        {["tl", "tr", "bl", "br"].map((p) => (
-          <HudBracket key={p} pos={p} />
-        ))}
       </div>
       <div className="flex items-center justify-between mt-2 text-[10px] font-bold tracking-[0.16em] uppercase text-white/35">
         <span>Private · only you can see this</span>
@@ -789,7 +781,10 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
           readout). A dash until the data is in (no "0" that jumps). Check-ins
           and Messages keep their destinations (#115); Sessions and Logged
           food jump to their section on this page. */}
-      <div className="relative grid grid-cols-2 md:grid-cols-4 gap-2 mx-3.5 md:mx-0 mt-5 mb-8" data-testid="hud-telemetry">
+      <div className="relative mx-3.5 md:mx-0 mt-5 mb-8">
+      <HudGlow className="left-[5%] -top-4 w-[55%] h-[120%]" />
+      <HudGlow className="right-0 top-1/3 w-[45%] h-full opacity-70" />
+      <div className="relative grid grid-cols-2 md:grid-cols-4 gap-2.5" data-testid="hud-telemetry">
         <HudReadout testId="readout-sessions" value={briefingReady ? briefing.today.sessionsDone : "–"} unit={briefingReady ? `/${briefing.today.sessions.length}` : null} label="Sessions today" onClick={() => scrollToId("hud-ops")} />
         <HudReadout testId="readout-food" value={briefingReady ? briefing.today.foodLogged.length : "–"} unit={briefingReady ? `/${briefing.clientCount}` : null} label="Logged food" onClick={() => scrollToId("hud-command-centre")} />
         <HudReadout
@@ -806,6 +801,7 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
           }}
         />
         <HudReadout value={dbReady ? awaitingReply : "–"} label="Messages to reply" onClick={() => onNavigate("messages")} />
+      </div>
       </div>
 
       {/* Ops grid: phone stacked; iPad two columns (Today + notes | Needs

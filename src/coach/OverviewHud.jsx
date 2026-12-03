@@ -22,6 +22,30 @@ import { speakBriefing, stopBriefing, warmVoices } from "./briefingVoice";
 const BLUE_SOFT = "rgba(47,143,255,0.35)";
 const DIM = "rgba(255,255,255,0.10)";
 export const HUD_RULE = "rgba(255,255,255,0.22)";
+
+// One glass for every HUD box (readouts, Coach's notes — #335, owner: "glass
+// morphism and match everything else", never a solid block): see-through
+// fill with a top-down sheen, a lit top rim, a soft shadow, heavy blur.
+export const HUD_GLASS = {
+  background: "linear-gradient(165deg, rgba(255,255,255,0.13) 0%, rgba(255,255,255,0.045) 34%, rgba(255,255,255,0.02) 70%, rgba(140,190,255,0.05) 100%)",
+  border: "1px solid rgba(255,255,255,0.14)",
+  borderRadius: 16,
+  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -1px 0 rgba(255,255,255,0.04), 0 16px 40px rgba(0,0,0,0.45)",
+  backdropFilter: "blur(26px) saturate(180%)",
+  WebkitBackdropFilter: "blur(26px) saturate(180%)",
+};
+
+// A soft blue light behind a glass box, so the blur has something to bend
+// (glass on plain black reads as a solid block).
+export function HudGlow({ className = "" }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`absolute pointer-events-none ${className}`}
+      style={{ background: "radial-gradient(closest-side, rgba(47,143,255,0.22), rgba(47,143,255,0.07) 55%, transparent)", filter: "blur(18px)" }}
+    />
+  );
+}
 const ROW_RULE = "rgba(255,255,255,0.08)";
 
 // ---- voice -----------------------------------------------------------------
@@ -184,20 +208,7 @@ export function VoiceStrip({ speaking, line, total, onStop }) {
   );
 }
 
-// ---- telemetry readout -----------------------------------------------------
-export function HudBracket({ pos }) {
-  // Drawn as a tiny SVG: a console-wide glass rule overrides border colours
-  // on spans inside the coach shell, so a CSS border came out invisible.
-  const v = pos[0] === "t" ? { top: -1 } : { bottom: -1 };
-  const h = pos[1] === "l" ? { left: -1 } : { right: -1 };
-  const d = { tl: "M1 9 V1 H9", tr: "M1 1 H9 V9", bl: "M1 1 V9 H9", br: "M1 9 H9 V1" }[pos];
-  return (
-    <svg aria-hidden="true" viewBox="0 0 10 10" width="10" height="10" className="absolute z-10 pointer-events-none overflow-visible" style={{ ...v, ...h }} data-hud-bracket={pos}>
-      <path d={d} fill="none" stroke="rgba(47,143,255,0.85)" strokeWidth="1.5" strokeLinecap="square" />
-    </svg>
-  );
-}
-
+// ---- telemetry readout (rounded HUD glass, #335) -----------------------------------------------------
 export function HudReadout({ value, unit, label, onClick, tone, testId }) {
   const color = tone === "red" ? OVER_RED : tone === "green" ? GOAL_GREEN : "#fff";
   return (
@@ -205,12 +216,9 @@ export function HudReadout({ value, unit, label, onClick, tone, testId }) {
       type="button"
       onClick={onClick}
       className="relative flex flex-col justify-start items-start text-left px-3.5 py-3 active:scale-[0.97] transition-transform min-w-0"
-      style={{ background: "linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0.012))", border: "1px solid rgba(255,255,255,0.08)", backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)" }}
+      style={HUD_GLASS}
       data-testid={testId}
     >
-      {["tl", "tr", "bl", "br"].map((p) => (
-        <HudBracket key={p} pos={p} />
-      ))}
       <span className="block text-[24px] sm:text-[28px] font-semibold tracking-[-0.03em] leading-none tabular-nums" style={{ color }}>
         {value}
         {unit && <span className="text-white/40 text-[15px] sm:text-[17px] font-medium">{unit}</span>}

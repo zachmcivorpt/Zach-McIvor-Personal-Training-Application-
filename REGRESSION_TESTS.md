@@ -4226,6 +4226,12 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Bug found on the way**: the HUD corner brackets (#333) never showed — a console-wide glass rule overrides `border-color` on spans inside the coach shell (computed `rgba(10,10,11,0.22)`). They're now tiny SVG strokes (`HudBracket`), checked in a real browser.
 - **Tests**: `coachOverviewLayout.test.jsx` — Messages and Check-ins keep their destinations; no "Challenges" or "Need you" on Overview. `briefing332.test.jsx` — exactly four readouts, none of them Need you / Challenges; notes show "Saved", "0 lines" and the private footer, an edit flips to "Unsaved" / "2 lines" and enables Save. Both fail on #333's code. Notes' frosted glass (#227) and save-after-edit tests pass unchanged. Full suite passes.
 
+### 335. Coach's notes and readouts: real glass, not a solid block (owner, 2026-12-03)
+
+- **Problem** (owner: "I don't want the coach's notes to be a block. It must be glass morphism and match everything else"): the notes box (#334) read as a solid grey slab: a flat 4.5% white fill on a plain black page has nothing behind it to blur, plus ruled lines and square brackets.
+- **Fix**: one shared `HUD_GLASS` (OverviewHud.jsx) for the readouts and the notes: see-through fill with a top-down sheen, a lit top rim, a soft drop shadow, 16px radius, `blur(26px) saturate(180%)` + `-webkit-`; a soft blue `HudGlow` sits behind the notes and the readouts so the glass has light to bend. Ruled lines and the square corner brackets are gone (they fought the rounded glass); the Save button is glass with a blue rim; the caret is blue.
+- **Tests**: Overview's notes glass test (#227: the box carries the 4.5% white fill and a backdrop blur, never a solid charcoal) and the #334 notes / readout tests pass; checked in a browser at 390, 820 and 1440 wide (no sideways overflow). Full suite passes.
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical
