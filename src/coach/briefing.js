@@ -13,10 +13,54 @@ import { hasFoodLogged } from "../lib/nutritionLog";
 import { trainingSummary } from "./commandCentre";
 
 export const BRIEFING_WINDOW_HOURS = 24;
-export const BRIEFING_ATTENTION_SPOKEN = 3;
+export const BRIEFING_ATTENTION_SPOKEN = 6;
 
 const firstName = (c) => (c?.name || "").trim().split(/\s+/)[0] || "Client";
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+// "Kate", "Kate and John", "Kate, John and Geoff".
+export function joinNames(names) {
+  if (names.length <= 1) return names[0] || "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+// First names, unless two clients share one — then their full names.
+export function spokenNames(clients) {
+  const counts = {};
+  (clients || []).forEach((c) => {
+    const f = firstName(c).toLowerCase();
+    counts[f] = (counts[f] || 0) + 1;
+  });
+  return (c) => (counts[firstName(c).toLowerCase()] > 1 ? (c.name || "").trim() : firstName(c));
+}
+
+// One spoken line per Needs attention item, from the figures the Overview
+// put on it (#332) — never a figure the alert doesn't carry.
+export function attentionSentence(a, nameOf) {
+  const n = nameOf(a.client);
+  switch (a.kind) {
+    case "nutrition":
+      return a.days != null
+        ? a.neverLogged
+          ? `${n} hasn't logged any food since joining ${a.days} days ago. Worth a check-in.`
+          : `${n} hasn't logged nutrition in ${a.days} days. Worth a check-in.`
+        : `${n} has stopped logging nutrition. Worth a check-in.`;
+    case "quiet":
+      return a.days != null ? `${n} hasn't trained in ${a.days} days and has gone quiet. Worth a check-in.` : `${n} has gone quiet. Worth a check-in.`;
+    case "missed":
+      return `${n} missed ${a.label || "a session"}${a.daysAgo === 1 ? " yesterday" : a.daysAgo ? ` ${a.daysAgo} days ago` : ""}. Worth a follow-up.`;
+    case "phase":
+      return `${n}'s program phase ${/ended/i.test(a.title || "") ? "has ended" : "is ending soon"}. Set up their next one.`;
+    case "mealPlan":
+      return `${n}'s meal guide ${/ended/i.test(a.title || "") ? "has ended" : "is ending soon"}. Build their next one.`;
+    case "insight":
+      return a.delta != null && a.days != null ? `${n}'s bodyweight is ${a.delta > 0 ? "up" : "down"} ${Math.abs(a.delta)} kilos over ${a.days} days.` : `${n}'s bodyweight has changed. Worth a look.`;
+    case "apex":
+      return `APEX flagged ${n}: ${String(a.title || "worth a look").toLowerCase()}.`;
+    default:
+      return a.title ? `${n}: ${String(a.title).toLowerCase()}.` : null;
+  }
+}
 
 function greetingFor(now) {
   const h = new Date(now).getHours();
@@ -122,44 +166,39 @@ export function buildBriefing({ clients, db, todayKey, now, exercisesById, atten
   const prClients = workouts.filter((w) => w.prs > 0);
 
   // ---- Spoken script -------------------------------------------------------
+  // Owner (#332): no headcounts — name the people and what each one needs,
+  // in the order the coach acts on it: today's sessions, who's waiting on
+  // the coach, who's worth a check-in, then the wins.
+  const nameOf = spokenNames(active);
   const script = [];
-  script.push(`${greetingFor(now)}${coachName ? `, ${coachName}` : ""}. Here's your briefing for ${longDate(todayKey)}.`);
-  script.push(`You have ${plural(active.length, "active client")}.`);
+  script.push(`${greetingFor(now)}${coachName ? `, ${coachName}` : ""}. Here's your day.`);
 
-  if (sessions.length === 0) script.push("No training sessions are scheduled today.");
-  else script.push(`Today, ${plural(sessions.length, "session is", "sessions are")} scheduled. ${sessionsDone === 0 ? "None done yet." : `${sessionsDone} done so far.`}`);
+  const done = sessions.filter((x) => x.done);
+  const due = sessions.filter((x) => !x.done);
+  if (done.length === 1) script.push(`${nameOf(done[0].client)} has completed ${done[0].label}.`);
+  else if (done.length > 1) script.push(`${joinNames(done.map((x) => nameOf(x.client)))} have completed their sessions.`);
+  if (due.length === 1) script.push(`${nameOf(due[0].client)} is yet to complete ${due[0].label}.`);
+  else if (due.length > 1) script.push(`${joinNames(due.map((x) => nameOf(x.client)))} are yet to complete their sessions.`);
+  if (sessions.length === 0) script.push("No sessions are scheduled today.");
 
-  if (active.length > 0) script.push(`${foodLogged.length} of ${active.length} ${active.length === 1 ? "client has" : "clients have"} logged food today.`);
+  const waiting = [...new Set(messages.map((m) => nameOf(m.client)))];
+  if (waiting.length === 1) script.push(`${waiting[0]} messaged you and is waiting on a reply.`);
+  else if (waiting.length > 1) script.push(`${joinNames(waiting)} are waiting on a reply.`);
+  const checkinNames = [...new Set(checkins.map((c) => nameOf(c.client)))];
+  if (checkinNames.length === 1) script.push(`${checkinNames[0]} sent in a check-in to review.`);
+  else if (checkinNames.length > 1) script.push(`Check-ins from ${joinNames(checkinNames)} are ready to review.`);
 
-  const recent = [];
-  if (workouts.length) recent.push(plural(workouts.length, "workout") + " completed");
-  if (prs) recent.push(plural(prs, "new personal best"));
-  if (cardio.length) recent.push(plural(cardio.length, "cardio session"));
-  if (weighIns.length) recent.push(plural(weighIns.length, "weigh-in"));
-  if (recent.length === 0) script.push("The last 24 hours have been quiet: nothing logged.");
-  else script.push(`In the last 24 hours: ${recent.length > 1 ? `${recent.slice(0, -1).join(", ")} and ${recent[recent.length - 1]}` : recent[0]}.`);
-  if (prClients.length) {
-    const names = [...new Set(prClients.map((w) => firstName(w.client)))];
-    script.push(`Personal bests from ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]}.`);
-  }
+  const attentionLines = attention.map((a) => attentionSentence(a, nameOf)).filter(Boolean);
+  attentionLines.slice(0, BRIEFING_ATTENTION_SPOKEN).forEach((line) => script.push(line));
+  if (attentionLines.length > BRIEFING_ATTENTION_SPOKEN) script.push(`${attentionLines.length - BRIEFING_ATTENTION_SPOKEN} more on screen.`);
 
-  if (messages.length === 0 && checkins.length === 0) script.push("Your inbox is clear.");
-  else {
-    const parts = [];
-    if (messages.length) parts.push(`${plural(messages.length, "message")} waiting for a reply`);
-    if (checkins.length) parts.push(`${plural(checkins.length, "check-in")} to review`);
-    script.push(`You have ${parts.join(" and ")}.`);
-  }
+  workouts.filter((w) => w.prs > 0).forEach((w) => script.push(`${nameOf(w.client)} set ${plural(w.prs, "new personal best")} in ${w.label}.`));
+  weighIns.forEach((w) => {
+    if (w.change) script.push(`${nameOf(w.client)} weighed in at ${w.weight} kilos, ${w.change > 0 ? "up" : "down"} ${Math.abs(w.change)}.`);
+    else script.push(`${nameOf(w.client)} weighed in at ${w.weight} kilos.`);
+  });
 
-  if (weekSoFar > 0) script.push(`This week, ${weekDone} of ${weekSoFar} sessions due so far are done${missed.length ? `, with ${plural(missed.length, "missed session")}` : ""}.`);
-
-  if (attention.length === 0) script.push("Nothing needs your attention right now.");
-  else {
-    const spoken = attention.slice(0, BRIEFING_ATTENTION_SPOKEN).map((a) => `${firstName(a.client)}, ${String(a.title || "").toLowerCase()}`);
-    const more = attention.length - spoken.length;
-    script.push(`Needs your attention: ${spoken.join("; ")}${more > 0 ? `; and ${more} more` : ""}.`);
-  }
-  script.push("That's everything.");
+  script.push(script.length === 1 || (sessions.length === 0 && script.length === 2) ? "All quiet. Nothing needs you right now." : "That's everything.");
 
   return {
     dateLabel: longDate(todayKey),

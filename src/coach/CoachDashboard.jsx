@@ -575,6 +575,8 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
         client: c,
         kind: "nutrition",
         tab: "nutrition",
+        days: daysSinceFood, // #332: spoken in the briefing
+        neverLogged: !lastFoodLog,
         title: "Not tracking nutrition",
         detail: lastFoodLog
           ? `No food logged in ${daysSinceFood}d — worth a check-in on their nutrition.`
@@ -599,6 +601,7 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
         client: c,
         kind: "quiet",
         tab: "training",
+        days: daysSinceWorkout,
         title: "Gone quiet",
         detail: `No training logged in ${daysSinceWorkout}d${daysSinceLogin !== null ? ` · last opened the app ${daysSinceLogin}d ago` : ""}.`,
       });
@@ -613,6 +616,8 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
         client: c,
         kind: "missed",
         tab: "training",
+        label: missed.label || null,
+        daysAgo,
         title: "Missed session",
         detail: `${missed.label || "A scheduled session"} (${daysAgo}d ago) wasn't logged — worth a follow-up message.`,
       });
@@ -633,6 +638,8 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
             kind: "insight",
             tab: "progress",
             direction: delta > 0 ? "up" : "down",
+            delta,
+            days,
             title: "Bodyweight change",
             detail: `${delta > 0 ? "Increased" : "Decreased"} ${Math.abs(delta)}kg over ${days} days.`,
           });

@@ -5,7 +5,7 @@
 // and every row opens the client's page.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { buildBriefing, awaitingReply } from "./briefing";
+import { buildBriefing, awaitingReply, spokenNames, joinNames } from "./briefing";
 
 const TODAY = "2026-12-03"; // a Thursday
 const at = (key, h, m = 0) => {
@@ -70,33 +70,62 @@ describe("buildBriefing (#332)", () => {
     // Week (Mon 30 Nov–): Alex Mon done + Tue missed = 1/2 so far; Bo today done = 1/1 → 2/3
     expect(b.week).toMatchObject({ done: 2, soFar: 3 });
     expect(b.week.missed.map((m) => [m.client.id, m.label])).toEqual([["a", "Lower"]]);
-    // Spoken
-    const s = b.script.join(" ");
-    expect(s).toMatch(/^Good morning, Zach\. Here's your briefing for Thursday,? 3 December\./);
-    expect(s).toContain("You have 3 active clients.");
-    expect(s).toContain("Today, 2 sessions are scheduled. 1 done so far.");
-    expect(s).toContain("1 of 3 clients have logged food today.");
-    expect(s).toContain("In the last 24 hours: 1 workout completed, 2 new personal bests, 1 cardio session and 1 weigh-in.");
-    expect(s).toContain("Personal bests from Bo.");
-    expect(s).toContain("You have 1 message waiting for a reply and 1 check-in to review.");
-    expect(s).toContain("This week, 2 of 3 sessions due so far are done, with 1 missed session.");
-    expect(s).toContain("Nothing needs your attention right now.");
+    // Spoken (#332 owner: names and what each needs, never headcounts)
+    expect(b.script).toEqual([
+      "Good morning, Zach. Here's your day.",
+      "Bo has completed Legs.",
+      "Alex is yet to complete Push.",
+      "Alex messaged you and is waiting on a reply.",
+      "Cy sent in a check-in to review.",
+      "Bo set 2 new personal bests in Legs.",
+      "Cy weighed in at 81.4 kilos, down 0.6.",
+      "That's everything.",
+    ]);
+    expect(b.script.join(" ")).not.toMatch(/active client|of \d+ clients/);
   });
 
-  it("a brand-new roster with nothing logged says so, never invents a figure", () => {
+  it("a quiet day says so, never invents a figure", () => {
     const b = buildBriefing({ clients: [cy], db: { workoutLogs: {}, scheduledWorkouts: {}, nutritionLogs: {}, messages: {}, weighIns: {} }, todayKey: TODAY, now: NOW, exercisesById: {} });
-    const s = b.script.join(" ");
-    expect(s).toContain("No training sessions are scheduled today.");
-    expect(s).toContain("The last 24 hours have been quiet");
-    expect(s).toContain("Your inbox is clear.");
-    expect(s).not.toMatch(/This week/);
+    expect(b.script).toEqual(["Good morning. Here's your day.", "No sessions are scheduled today.", "All quiet. Nothing needs you right now."]);
     expect(b.week).toMatchObject({ done: 0, soFar: 0 });
   });
 
-  it("names at most three attention items aloud", () => {
-    const attention = ["Gone quiet", "Missed session", "Not tracking nutrition", "Bodyweight change"].map((title, i) => ({ id: String(i), client: alex, title }));
-    const b = buildBriefing({ clients: [alex], db: fixture(), todayKey: TODAY, now: NOW, exercisesById: {}, attention });
-    expect(b.script.join(" ")).toContain("Needs your attention: Alex, gone quiet; Alex, missed session; Alex, not tracking nutrition; and 1 more.");
+  it("groups names, and says who's worth a check-in from the alert's own figures", () => {
+    const kate = { id: "k", name: "Kate Moss" };
+    const john = { id: "j", name: "John Smith" };
+    const geoff = { id: "g", name: "Geoff Ray" };
+    const db = { workoutLogs: {}, nutritionLogs: {}, messages: {}, weighIns: {}, scheduledWorkouts: { k: [{ date: TODAY, label: "Upper" }], j: [{ date: TODAY, label: "Push" }], g: [{ date: TODAY, label: "Legs" }] } };
+    db.workoutLogs.k = [{ date: at(TODAY, 7), dayLabel: "Upper", entries: [] }];
+    const attention = [
+      { id: "1", client: geoff, kind: "nutrition", title: "Not tracking nutrition", days: 4 },
+      { id: "2", client: john, kind: "missed", title: "Missed session", label: "Pull", daysAgo: 1 },
+      { id: "3", client: kate, kind: "phase", title: "Program phase ending" },
+      { id: "4", client: john, kind: "quiet", title: "Gone quiet", days: 6 },
+      { id: "5", client: kate, kind: "insight", title: "Bodyweight change", delta: -2.1, days: 14 },
+      { id: "6", client: geoff, kind: "mealPlan", title: "Meal guide ended" },
+      { id: "7", client: kate, kind: "apex", title: "Potential recovery issue" },
+    ];
+    const b = buildBriefing({ clients: [kate, john, geoff], db, todayKey: TODAY, now: NOW, exercisesById: {}, attention, coachName: "Zach" });
+    expect(b.script).toEqual([
+      "Good morning, Zach. Here's your day.",
+      "Kate has completed Upper.",
+      "Geoff and John are yet to complete their sessions.",
+      "Geoff hasn't logged nutrition in 4 days. Worth a check-in.",
+      "John missed Pull yesterday. Worth a follow-up.",
+      "Kate's program phase is ending soon. Set up their next one.",
+      "John hasn't trained in 6 days and has gone quiet. Worth a check-in.",
+      "Kate's bodyweight is down 2.1 kilos over 14 days.",
+      "Geoff's meal guide has ended. Build their next one.",
+      "1 more on screen.",
+      "That's everything.",
+    ]);
+  });
+
+  it("uses full names when two clients share a first name", () => {
+    const nameOf = spokenNames([{ id: "1", name: "John Smith" }, { id: "2", name: "John Ray" }, { id: "3", name: "Kate Moss" }]);
+    expect(nameOf({ name: "John Ray" })).toBe("John Ray");
+    expect(nameOf({ name: "Kate Moss" })).toBe("Kate");
+    expect(joinNames(["Kate", "John", "Geoff"])).toBe("Kate, John and Geoff");
   });
 
   it("uses the Overview's own awaiting-reply gate", () => {
@@ -140,8 +169,8 @@ describe("Overview Briefing button (#332)", () => {
     fireEvent.click(screen.getByTestId("briefing-button"));
     const page = screen.getByTestId("coach-briefing");
     expect(page.parentElement).toBe(document.body); // portalled over the console bars
-    expect(spoken[0]).toMatch(/^Good morning, Zach\./);
-    expect(spoken).toContain("You have 3 active clients.");
+    expect(spoken[0]).toBe("Good morning, Zach. Here's your day.");
+    expect(spoken).toContain("Alex is yet to complete Push.");
     // Figures: 1/2 sessions, 1/3 food, 2 in the inbox
     expect(within(screen.getByTestId("briefing-figures")).getByText("1/2")).toBeTruthy();
     expect(within(screen.getByTestId("briefing-figures")).getByText("1/3")).toBeTruthy();
