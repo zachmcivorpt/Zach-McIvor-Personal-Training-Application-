@@ -5,6 +5,7 @@
 // existing import site (unitsFor/scaleFood below, other components, tests)
 // is unaffected.
 import { UNIT_DEFS, sanitizeFoodUnits } from "./foodUnits";
+import { INGREDIENT_LIBRARY } from "./ingredientLibrary";
 export { UNIT_DEFS, sanitizeFoodUnits };
 
 // All values are per 100g (or per 100ml for liquids) unless noted, so any
@@ -2275,6 +2276,8 @@ export const FOOD_DATABASE = [
   { id: "bn2278", name: "Coles Vanilla Slice", cals: 294, protein: 2.6, carbs: 43.6, fat: 11.7, per: 100, defaultQty: 100, source: "BrandResearch2026b" },
   { id: "bn2279", name: "Woolworths Lamington Fingers", cals: 325, protein: 4.5, carbs: 48.5, fat: 10.8, per: 100, defaultQty: 100, source: "BrandResearch2026b" },
   { id: "bn2280", name: "Bakers Delight White Fondant & Choc Chips Finger Bun", cals: 317.9, protein: 6.3, carbs: 59.7, fat: 5, per: 100, defaultQty: 92, source: "BrandResearch2026b" },
+  // 1,000 common ingredients (AFCD + USDA SR Legacy), #330 — see ingredientLibrary.js.
+  ...INGREDIENT_LIBRARY,
 ];
 
 // Automatic per-food-type unit detection — every food in the library (and

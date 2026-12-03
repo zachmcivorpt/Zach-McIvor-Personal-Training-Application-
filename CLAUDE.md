@@ -423,6 +423,7 @@ with numbers clients and coaches can trust. How it's built now:
   scanning; never strip a URL down to digits and look that up. Keep
   QR_CODE and DATA_MATRIX in `BARCODE_FORMATS`.
 - Train Solo has no nutrition logging; none of this touches `src/solo/`.
+- **Ingredient library** (#330, `src/lib/ingredientLibrary.js`): 1,000 common ingredients spread into `FOOD_DATABASE` (`ing_F…` AFCD / `ing_usda_…` USDA SR Legacy), compact rows. Every figure from those tables; never add a food already in `FOOD_DATABASE`/`afcdFoods.js` (same name or same food), and keep `ingredientLibrary.test.js` passing (1,000, no duplicates, Atwater).
 - **Meal Library data** (coach meals, `masterMeals`): the generated sets
   are `fitnessMealsAU.js` (420) and `instaMealsAU.js` (100), both synced by
   the Meal Library's SYNC AU MEAL LIBRARY button. Build new meals only
