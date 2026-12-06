@@ -223,7 +223,7 @@ export default function ProgressPhotoViewer({ photos, startId, onClose, onSetPos
   const pickAfter = (p) => (otherIsBefore ? setCurrentId(p.id) : setOtherId(p.id));
 
   return createPortal(
-    <div className="fixed inset-0 z-[150] flex flex-col overflow-hidden text-white" style={{ backgroundColor: "#050506" }} data-testid="photo-viewer">
+    <div className="fixed inset-0 z-[150] flex flex-col overflow-hidden text-white" style={{ backgroundColor: "#050506" }} data-testid="photo-viewer" data-keep-dark>
       {/* The photo's own colours, blurred, behind everything. */}
       <img
         src={current.url}

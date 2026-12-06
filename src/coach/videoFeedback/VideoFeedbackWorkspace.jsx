@@ -417,7 +417,7 @@ export default function VideoFeedbackWorkspace({ client, checkInId = null, check
 
   const page = (
     <CoachGlass>
-      <div className="fixed inset-0 z-[95] flex flex-col pt-safe overflow-hidden" style={JARVIS_BACKDROP} data-testid="video-feedback-workspace" role="dialog" aria-label="Video feedback">
+      <div className="fixed inset-0 z-[95] flex flex-col pt-safe overflow-hidden" style={JARVIS_BACKDROP} data-testid="video-feedback-workspace" data-keep-dark role="dialog" aria-label="Video feedback">
         {/* The glass needs something to blur: the APEX gym photo, softly. */}
         <img src="/brand/gym-dark.jpg" alt="" aria-hidden="true" className="pointer-events-none absolute inset-0 w-full h-full object-cover" style={{ filter: "blur(30px) brightness(0.5)", transform: "scale(1.15)", opacity: 0.9 }} />
         <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(60% 40% at 85% 0%, rgba(47,143,255,0.14), transparent 70%), radial-gradient(50% 40% at 0% 100%, rgba(47,143,255,0.08), transparent 70%)" }} />
