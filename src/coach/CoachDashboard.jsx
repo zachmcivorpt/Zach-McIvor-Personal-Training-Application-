@@ -407,9 +407,12 @@ function ActivityItem({ item, onClick, hiddenOnPhone = false }) {
 // for next week" note on each client's own Weekly Coach Review, this is
 // general/business-level scratch space (plans, reminders, things to
 // follow up on) that isn't tied to any one client.
-function CoachNotesCard({ currentUser, updateUser, showToast }) {
+// draftRef (audit 2026-12-06): the box moves between phone and iPad spots
+// (#338), so an unsaved edit lives on the Overview, not the box — rotating
+// the phone mid-edit never wipes it.
+function CoachNotesCard({ currentUser, updateUser, showToast, draftRef }) {
   const serverValue = currentUser?.coachNotes || "";
-  const [notes, setNotes] = useState(serverValue);
+  const [notes, setNotes] = useState(() => draftRef?.current ?? serverValue);
   const [saving, setSaving] = useState(false);
   // Explicit dirty flag rather than deriving it from notes !== serverValue:
   // deriving it meant this only ever seeded from the server ONCE, at
@@ -423,7 +426,7 @@ function CoachNotesCard({ currentUser, updateUser, showToast }) {
   // Tracking dirty explicitly lets a not-yet-edited textarea keep picking
   // up the real server value whenever it arrives, while still protecting
   // in-progress edits once the coach actually starts typing.
-  const [dirty, setDirty] = useState(false);
+  const [dirty, setDirty] = useState(() => draftRef?.current != null);
   const lastServerValueRef = useRef(serverValue);
 
   useEffect(() => {
@@ -438,6 +441,7 @@ function CoachNotesCard({ currentUser, updateUser, showToast }) {
     try {
       await updateUser(currentUser.id, { coachNotes: notes });
       lastServerValueRef.current = notes;
+      if (draftRef) draftRef.current = null;
       setDirty(false);
       showToast?.("Notes saved");
     } catch (err) {
@@ -481,6 +485,7 @@ function CoachNotesCard({ currentUser, updateUser, showToast }) {
           value={notes}
           onChange={(e) => {
             setNotes(e.target.value);
+            if (draftRef) draftRef.current = e.target.value;
             setDirty(true);
           }}
           placeholder="Plans, reminders, follow-ups…"
@@ -522,6 +527,7 @@ function useWide() {
 
 export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary, showToast }) {
   const wide = useWide();
+  const notesDraftRef = useRef(null);
   const { db, dbReady, usersReady, sendMessage, markFormResponseRead, currentUser, updateUser, broadcastWorkout, phraseApexSuggestion, dismissErrorLog } = useApp();
   const clients = db.users.filter((u) => u.role === "client");
   const active = clients.filter((c) => c.status === "active");
@@ -823,7 +829,7 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
 
       {wide && (
         <div className="relative mb-8" data-testid="coach-notes">
-          <CoachNotesCard currentUser={currentUser} updateUser={updateUser} showToast={showToast} />
+          <CoachNotesCard currentUser={currentUser} updateUser={updateUser} showToast={showToast} draftRef={notesDraftRef} />
         </div>
       )}
 
@@ -842,7 +848,7 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
           {/* Phones: notes under Today (#227). iPad and up: full width under the tiles (#338). */}
           {!wide && (
             <div className="relative mb-8" data-testid="coach-notes">
-              <CoachNotesCard currentUser={currentUser} updateUser={updateUser} showToast={showToast} />
+              <CoachNotesCard currentUser={currentUser} updateUser={updateUser} showToast={showToast} draftRef={notesDraftRef} />
             </div>
           )}
         </div>

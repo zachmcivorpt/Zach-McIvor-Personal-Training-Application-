@@ -4249,6 +4249,12 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Also**: `src/solo/subscriptionGates.test.jsx` (#134 "bought Plus while All Access still runs") had a fixed renewal date of 5 Dec 2026; once that day passed the plan read as lapsed and CI went red on every branch. The renewal is now always 10 days ahead (test-only change; the app was right).
 - **Manual (real iPhone / iPad)**: tap the sun → white console, strip white; close and reopen → still white; tap the moon → exactly the old dark.
 
+### 339. Weekly audit: Coach's notes keep unsaved text when the phone turns (2026-12-06)
+
+- **Problem** (weekly QA audit): since #338 the notes box sits in one spot on phones (under Today) and another from 768px up (under the tiles). Crossing 768px — an iPhone turned sideways is 844px wide — unmounted one box and mounted the other, so text typed but not yet saved was lost.
+- **Fix**: `CoachDashboard` keeps the unsaved edit in `notesDraftRef`; `CoachNotesCard` starts from it (and stays "Unsaved") and clears it after a save.
+- **Tests**: `src/coach/coachNotesRotate339.test.jsx` (REAL CoachDashboard, a live matchMedia): type, cross to wide and back — the text stays, Save stays enabled, and Save sends the typed text. Fails on the code before this change. Also checked this audit: the whole suite run with the clock 45 and 200 days ahead (no other test tied to today's date, like #338's 5 Dec one), lint, build, undefined-name scan.
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical
