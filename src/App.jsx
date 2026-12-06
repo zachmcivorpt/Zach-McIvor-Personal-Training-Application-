@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useEffect } from "react";
+import { coachLightSaved } from "./coach/coachTheme";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AppProvider, useApp, PROFILE_CACHE_KEY } from "./lib/AppContext";
 import { Logo } from "./components/ui";
@@ -137,6 +138,9 @@ export function NativeStatusBarSync() {
     // once the app is anywhere else so nothing light shows dark behind it.
     if (location.pathname !== "/" && !location.pathname.startsWith("/coach")) {
       document.documentElement.style.backgroundColor = "";
+      // #338: the coach's Light look is for the console only (index.html
+      // adds it before the app loads; View as Client must never get it).
+      document.documentElement.classList.remove("coach-light");
     }
     // Train Solo has its own light/dark toggle, so it posts its own theme
     // from SoloThemeProvider (src/solo/SoloThemeContext.jsx) instead.
@@ -156,7 +160,9 @@ export function NativeStatusBarSync() {
         coachLaunch = JSON.parse(localStorage.getItem(PROFILE_CACHE_KEY) || "null")?.role === "coach";
       } catch {}
     }
-    const dark = location.pathname.startsWith("/coach") || fullBleed || coachLaunch;
+    // #338: a coach who picked Light gets a white strip on the console.
+    const coachLight = coachLightSaved();
+    const dark = ((location.pathname.startsWith("/coach") || coachLaunch) && !coachLight) || fullBleed;
     try {
       window.webkit?.messageHandlers?.apexTheme?.postMessage({ dark, edgeToEdge: fullBleed });
     } catch {}

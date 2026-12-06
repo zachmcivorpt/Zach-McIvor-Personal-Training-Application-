@@ -6,7 +6,8 @@ import { disablePush } from "../lib/push";
 import { Logo, Toast, Avatar, BottomSheet, CardSurfaceContext } from "../components/ui";
 import { CoachGlass, GLASS, GLASS_BLUE, JARVIS_BACKDROP } from "./darkUI";
 import { MEASURE_BLUE } from "../theme";
-import { LayoutDashboard, Users, Users2, MessageCircle, Library, Settings, LogOut, Bell, SlidersHorizontal, Trophy, Dumbbell, Mountain } from "lucide-react";
+import { LayoutDashboard, Users, Users2, MessageCircle, Library, Settings, LogOut, Bell, SlidersHorizontal, Trophy, Dumbbell, Mountain, Sun, Moon } from "lucide-react";
+import { useCoachTheme } from "./coachTheme";
 import CoachDashboard from "./CoachDashboard";
 import CoachClients from "./CoachClients";
 import CoachLibrary from "./CoachLibrary";
@@ -99,6 +100,10 @@ export default function CoachShell() {
   const [viewAsReturn] = useState(() => peekViewAsReturn(currentUser?.id));
   const [tab, setTab] = useState(viewAsReturn?.clientId || viewAsReturn?.tab === "clients" ? "clients" : "dashboard");
   const typing = useTextEntryFocused();
+  // #338: Light / Dark (dark by default, kept on this phone).
+  const [light, toggleTheme] = useCoachTheme();
+  const ThemeIcon = light ? Moon : Sun;
+  const themeLabel = light ? "Switch to dark" : "Switch to light";
   const [clientSearch, setClientSearch] = useState("");
   const [toast, setToast] = useState({ show: false, message: "" });
   const [notifOpen, setNotifOpen] = useState(false);
@@ -228,9 +233,9 @@ export default function CoachShell() {
     <div className="coach-shell w-full coach-full-height font-sans flex fixed inset-0 overflow-hidden" style={JARVIS_BACKDROP} data-testid="coach-shell-jarvis">
       {/* desktop sidebar (xl+) / icon rail (iPad, md–xl) — glass over the
           Jarvis backdrop (#212) */}
-      <div className="dark-chrome hidden md:flex w-20 xl:w-64 shrink-0 h-full sticky top-0 flex-col pt-safe border-r" style={{ backgroundColor: "rgba(255,255,255,0.02)", borderColor: "rgba(255,255,255,0.07)" }}>
+      <div className="dark-chrome hidden md:flex w-20 xl:w-64 shrink-0 h-full sticky top-0 flex-col pt-safe border-r" style={light ? { backgroundColor: "rgba(255,255,255,0.45)", borderColor: "rgba(11,12,16,0.07)", backdropFilter: "blur(26px) saturate(190%)", WebkitBackdropFilter: "blur(26px) saturate(190%)" } : { backgroundColor: "rgba(255,255,255,0.02)", borderColor: "rgba(255,255,255,0.07)" }}>
         <div className="px-5 pt-7 pb-6 flex justify-center xl:justify-start">
-          <Logo variant="mark" tone="white" className="h-8 xl:h-10 w-auto" />
+          <Logo variant="mark" tone={light ? "black" : "white"} className="h-8 xl:h-10 w-auto" />
         </div>
 
         <div className="flex-1 overflow-y-auto overscroll-contain px-2 xl:px-4">
@@ -256,6 +261,9 @@ export default function CoachShell() {
             <p className="text-white text-sm font-semibold truncate">{currentUser?.name}</p>
             <p className="text-white text-[11px] truncate">Coach</p>
           </div>
+          <button onClick={toggleTheme} aria-label={themeLabel} data-testid="coach-theme-toggle-side" className="w-8 h-8 rounded-lg bg-white/8 hover:bg-white/15 flex items-center justify-center shrink-0 transition-colors" title={themeLabel}>
+            <ThemeIcon size={14} className="text-white" />
+          </button>
           <button onClick={() => setNotifOpen(true)} className="w-8 h-8 rounded-lg bg-white/8 hover:bg-white/15 flex items-center justify-center shrink-0 relative transition-colors" title="Notifications">
             <Bell size={14} className="text-white" />
             {unreadNotifCount > 0 && (
@@ -281,17 +289,26 @@ export default function CoachShell() {
         style={{ transform: "translateZ(0)" }}
       >
         <div className="flex items-center justify-between px-4 py-3">
-          <Logo variant="mark" tone="white" className="h-8 w-auto" />
+          <Logo variant="mark" tone={light ? "black" : "white"} className="h-8 w-auto" />
           <div className="flex items-center gap-2">
+            <button
+              onClick={toggleTheme}
+              aria-label={themeLabel}
+              data-testid="coach-theme-toggle"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-white active:scale-95 transition-transform"
+              style={{ backgroundColor: light ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.06)", border: light ? "1px solid rgba(11,12,16,0.1)" : "1px solid rgba(255,255,255,0.14)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" }}
+            >
+              <ThemeIcon size={16} strokeWidth={1.8} />
+            </button>
             <button
               onClick={() => setNotifOpen(true)}
               aria-label="Notifications"
               className="w-9 h-9 rounded-full flex items-center justify-center text-white relative active:scale-95 transition-transform"
-              style={{ backgroundColor: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.14)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" }}
+              style={{ backgroundColor: light ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.06)", border: light ? "1px solid rgba(11,12,16,0.1)" : "1px solid rgba(255,255,255,0.14)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" }}
             >
               <Bell size={16} strokeWidth={1.8} />
               {unreadNotifCount > 0 && (
-                <span className="absolute top-[7px] right-[8px] w-[7px] h-[7px] rounded-full bg-[#2F8FFF]" style={{ boxShadow: "0 0 0 1.5px #0A0A0C" }} />
+                <span className="absolute top-[7px] right-[8px] w-[7px] h-[7px] rounded-full bg-[#2F8FFF]" style={{ boxShadow: `0 0 0 1.5px ${light ? "#FFFFFF" : "#0A0A0C"}` }} />
               )}
             </button>
             <Avatar

@@ -79,7 +79,12 @@
          white first. Reads the profile AppContext keeps on the phone. -->
     <script>
       try {
-        if ((JSON.parse(localStorage.getItem("apexProfileCache") || "null") || {}).role === "coach") {
+        if ((JSON.parse(localStorage.getItem("apexProfileCache") || "null") || {}).role === "coach" && localStorage.getItem("apexCoachTheme") === "light") {
+          // #338: a coach who picked Light opens white, strip included.
+          document.documentElement.style.backgroundColor = "#FFFFFF";
+          document.documentElement.classList.add("coach-light");
+          try { window.webkit.messageHandlers.apexTheme.postMessage({ dark: false, edgeToEdge: false }); } catch (e) {}
+        } else if ((JSON.parse(localStorage.getItem("apexProfileCache") || "null") || {}).role === "coach") {
           document.documentElement.style.backgroundColor = "#090909";
           // #292: the iPhone's top strip goes dark from the first frame too
           // (it stayed white over the dark launch screen).

@@ -67,11 +67,12 @@ export function BevelGlassMark({ size = 300 }) {
 // Heading type to match the bevelled glass mark: brushed white-to-steel
 // with a faint rim light and blue glow (#226).
 export const GLASS_HEADING_STYLE = {
-  backgroundImage: "linear-gradient(180deg, #FFFFFF 0%, #E6EEF9 45%, #9DB3CF 100%)",
+  // #338: coach light mode swaps the gradient for near-black ink.
+  backgroundImage: "var(--cg-heading, linear-gradient(180deg, #FFFFFF 0%, #E6EEF9 45%, #9DB3CF 100%))",
   WebkitBackgroundClip: "text",
   backgroundClip: "text",
   color: "transparent",
   WebkitTextFillColor: "transparent",
-  filter: "drop-shadow(0 1px 0 rgba(255,255,255,0.18)) drop-shadow(0 6px 18px rgba(47,143,255,0.22))",
+  filter: "var(--cg-heading-glow, drop-shadow(0 1px 0 rgba(255,255,255,0.18)) drop-shadow(0 6px 18px rgba(47,143,255,0.22)))",
 };
 

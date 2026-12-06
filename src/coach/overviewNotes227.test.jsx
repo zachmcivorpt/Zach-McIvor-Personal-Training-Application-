@@ -36,7 +36,8 @@ describe("Coach Overview notes and phone heading (#227)", () => {
     render(<CoachDashboard onNavigate={vi.fn()} onOpenClient={vi.fn()} showToast={vi.fn()} />);
     const box = screen.getByDisplayValue("Call Sam Friday");
     const style = box.getAttribute("style");
-    expect(style).toMatch(/rgba\(255, 255, 255, 0\.045\)/);
+    // #338: the glass reads var(--cg-hud-bg, <dark glass>) — the dark fallback is unchanged.
+    expect(style).toMatch(/rgba\(255,\s?255,\s?255,\s?0\.045\)/);
     expect(style).toMatch(/backdrop-filter: blur/);
     expect(style).not.toMatch(/rgb\(20, 20, 20\)|#141414/i);
   });

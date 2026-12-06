@@ -20,17 +20,17 @@ import { MEASURE_BLUE, GOAL_GREEN, OVER_RED } from "../theme";
 import { speakBriefing, stopBriefing, warmVoices } from "./briefingVoice";
 
 const BLUE_SOFT = "rgba(47,143,255,0.35)";
-const DIM = "rgba(255,255,255,0.10)";
-export const HUD_RULE = "rgba(255,255,255,0.22)";
+const DIM = "var(--cg-dim, rgba(255,255,255,0.10))";
+export const HUD_RULE = "var(--cg-rule, rgba(255,255,255,0.22))";
 
 // One glass for every HUD box (readouts, Coach's notes — #335, owner: "glass
 // morphism and match everything else", never a solid block): see-through
 // fill with a top-down sheen, a lit top rim, a soft shadow, heavy blur.
 export const HUD_GLASS = {
-  background: "linear-gradient(165deg, rgba(255,255,255,0.13) 0%, rgba(255,255,255,0.045) 34%, rgba(255,255,255,0.02) 70%, rgba(140,190,255,0.05) 100%)",
-  border: "1px solid rgba(255,255,255,0.14)",
+  background: "var(--cg-hud-bg, linear-gradient(165deg, rgba(255,255,255,0.13) 0%, rgba(255,255,255,0.045) 34%, rgba(255,255,255,0.02) 70%, rgba(140,190,255,0.05) 100%))",
+  border: "var(--cg-hud-border, 1px solid rgba(255,255,255,0.14))",
   borderRadius: 16,
-  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -1px 0 rgba(255,255,255,0.04), 0 16px 40px rgba(0,0,0,0.45)",
+  boxShadow: "var(--cg-hud-shadow, inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -1px 0 rgba(255,255,255,0.04), 0 16px 40px rgba(0,0,0,0.45))",
   backdropFilter: "blur(26px) saturate(180%)",
   WebkitBackdropFilter: "blur(26px) saturate(180%)",
 };
@@ -42,11 +42,11 @@ export function HudGlow({ className = "" }) {
     <span
       aria-hidden="true"
       className={`absolute pointer-events-none ${className}`}
-      style={{ background: "radial-gradient(closest-side, rgba(47,143,255,0.22), rgba(47,143,255,0.07) 55%, transparent)", filter: "blur(18px)" }}
+      style={{ background: "var(--cg-hud-glow, radial-gradient(closest-side, rgba(47,143,255,0.22), rgba(47,143,255,0.07) 55%, transparent))", filter: "blur(18px)" }}
     />
   );
 }
-const ROW_RULE = "rgba(255,255,255,0.08)";
+const ROW_RULE = "var(--cg-row-rule, rgba(255,255,255,0.08))";
 
 // ---- voice -----------------------------------------------------------------
 // Speech state for the briefing. `start` must run inside the tap's handler.
@@ -142,7 +142,7 @@ export function HudCore({ sessionsTotal, sessionsDone, foodShare, speaking, read
       disabled={!ready}
       aria-label={speaking ? "Stop your briefing" : "Play your briefing"}
       aria-pressed={speaking}
-      className="group relative block w-[136px] sm:w-[232px] xl:w-[264px] aspect-square rounded-full disabled:opacity-60 active:scale-[0.98] transition-transform"
+      className="hud-core group relative block w-[136px] sm:w-[232px] xl:w-[264px] aspect-square rounded-full disabled:opacity-60 active:scale-[0.98] transition-transform"
       data-testid="briefing-button"
       data-speaking={speaking ? "true" : "false"}
     >
@@ -210,7 +210,7 @@ export function VoiceStrip({ speaking, line, total, onStop }) {
 
 // ---- telemetry readout (rounded HUD glass, #335) -----------------------------------------------------
 export function HudReadout({ value, unit, label, onClick, tone, testId }) {
-  const color = tone === "red" ? OVER_RED : tone === "green" ? GOAL_GREEN : "#fff";
+  const color = tone === "red" ? OVER_RED : tone === "green" ? GOAL_GREEN : "var(--cg-ink, #fff)";
   return (
     <button
       type="button"

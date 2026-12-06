@@ -504,7 +504,24 @@ function scrollToId(id) {
   document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+// #338 (owner): from iPad width (md, 768px) Coach's notes run the full width
+// of the page, right under the four tiles.
+const WIDE_QUERY = "(min-width: 768px)";
+function useWide() {
+  const get = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(WIDE_QUERY).matches;
+  const [wide, setWide] = useState(get);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia(WIDE_QUERY);
+    const on = () => setWide(mq.matches);
+    mq.addEventListener?.("change", on);
+    return () => mq.removeEventListener?.("change", on);
+  }, []);
+  return wide;
+}
+
 export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary, showToast }) {
+  const wide = useWide();
   const { db, dbReady, usersReady, sendMessage, markFormResponseRead, currentUser, updateUser, broadcastWorkout, phraseApexSuggestion, dismissErrorLog } = useApp();
   const clients = db.users.filter((u) => u.role === "client");
   const active = clients.filter((c) => c.status === "active");
@@ -804,6 +821,12 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
       </div>
       </div>
 
+      {wide && (
+        <div className="relative mb-8" data-testid="coach-notes">
+          <CoachNotesCard currentUser={currentUser} updateUser={updateUser} showToast={showToast} />
+        </div>
+      )}
+
       {/* Ops grid: phone stacked; iPad two columns (Today + notes | Needs
           attention, the feed across both); desktop three columns with the
           live feed on the right. Coach's notes stay before Needs attention
@@ -816,9 +839,12 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
               <TodayOps briefing={briefing} ready={briefingReady} onOpenClient={onOpenClient} onNavigate={onNavigate} />
             </div>
           </section>
-          <div className="relative mb-8" data-testid="coach-notes">
-            <CoachNotesCard currentUser={currentUser} updateUser={updateUser} showToast={showToast} />
-          </div>
+          {/* Phones: notes under Today (#227). iPad and up: full width under the tiles (#338). */}
+          {!wide && (
+            <div className="relative mb-8" data-testid="coach-notes">
+              <CoachNotesCard currentUser={currentUser} updateUser={updateUser} showToast={showToast} />
+            </div>
+          )}
         </div>
         <div className="min-w-0 xl:col-span-5">
           <section className="relative mb-8 min-w-0 scroll-mt-20" id="hud-attention" data-testid="hud-attention">

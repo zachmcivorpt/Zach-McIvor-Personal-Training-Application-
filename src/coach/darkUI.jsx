@@ -23,28 +23,30 @@ export function CoachGlass({ children }) {
 }
 export const useCoachGlass = () => useContext(CoachGlassContext);
 
+// #338: every token below reads a CSS variable whose fallback is the dark
+// value, so dark is unchanged and html.coach-light (index.css) swaps them.
 export const GLASS = {
-  background: "rgba(255,255,255,0.045)",
-  border: "1px solid rgba(255,255,255,0.09)",
-  backdropFilter: "blur(18px)",
-  WebkitBackdropFilter: "blur(18px)",
-  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.06)",
+  background: "var(--cg-glass-bg, rgba(255,255,255,0.045))",
+  border: "var(--cg-glass-border, 1px solid rgba(255,255,255,0.09))",
+  backdropFilter: "var(--cg-glass-blur, blur(18px))",
+  WebkitBackdropFilter: "var(--cg-glass-blur, blur(18px))",
+  boxShadow: "var(--cg-glass-shadow, inset 0 1px 0 rgba(255,255,255,0.06))",
 };
 // #212 (owner): more black than blue — blue is an accent (border + soft
 // glow), not a fill.
 export const GLASS_BLUE = {
-  background: "rgba(47,143,255,0.08)",
+  background: "var(--cg-blue-bg, rgba(47,143,255,0.08))",
   border: "1px solid rgba(47,143,255,0.5)",
   backdropFilter: "blur(18px)",
   WebkitBackdropFilter: "blur(18px)",
-  boxShadow: "0 0 12px rgba(47,143,255,0.18), inset 0 1px 0 rgba(255,255,255,0.08)",
+  boxShadow: "var(--cg-blue-shadow, 0 0 12px rgba(47,143,255,0.18), inset 0 1px 0 rgba(255,255,255,0.08))",
 };
 
 // Super-transparent dark glass for coach pop-ups (#214, owner: "glassy see
 // through super transparent"): the page shows through, heavily blurred.
 // Use with BottomSheet's dark + surface.
 export const SHEET_GLASS = {
-  backgroundColor: "rgba(8,9,12,0.38)",
+  backgroundColor: "var(--cg-sheet-bg, rgba(8,9,12,0.38))",
   backdropFilter: "blur(30px) saturate(150%)",
   WebkitBackdropFilter: "blur(30px) saturate(150%)",
   borderTop: "1px solid rgba(255,255,255,0.12)",
@@ -54,10 +56,10 @@ export const SHEET_GLASS = {
 // The page behind the glass: near-black, a soft blue glow top-right and
 // bottom-left, and a faint 40px grid.
 export const JARVIS_BACKDROP = {
-  backgroundColor: "#050506",
+  backgroundColor: "var(--cg-page, #050506)",
   backgroundImage:
-    "radial-gradient(55% 35% at 85% 0%, rgba(47,143,255,0.06), transparent 70%), radial-gradient(45% 30% at 0% 100%, rgba(47,143,255,0.035), transparent 70%), linear-gradient(rgba(255,255,255,0.018) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.018) 1px, transparent 1px)",
-  backgroundSize: "100% 100%, 100% 100%, 40px 40px, 40px 40px",
+    "var(--cg-page-image, radial-gradient(55% 35% at 85% 0%, rgba(47,143,255,0.06), transparent 70%), radial-gradient(45% 30% at 0% 100%, rgba(47,143,255,0.035), transparent 70%), linear-gradient(rgba(255,255,255,0.018) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.018) 1px, transparent 1px))",
+  backgroundSize: "var(--cg-page-size, 100% 100%, 100% 100%, 40px 40px, 40px 40px)",
 };
 
 // Glass button: tone "blue" for the main action, otherwise clear glass.
