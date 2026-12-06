@@ -406,7 +406,10 @@ describe("inside the iPhone app", () => {
     it("bought Plus while All Access still runs: welcomed to All Access, told when it switches to Plus", async () => {
       nativeWith({ result: { ok: true } });
       await buyAllAccess("plus");
-      const renews = Date.parse("2026-12-05T00:00:00Z");
+      // Always in the future (a fixed 5 Dec 2026 expired and the plan read as
+      // lapsed once that day passed — audit 2026-12-06).
+      const renews = Date.now() + 10 * 86400000;
+      const when = new Date(renews).toLocaleDateString("en-AU", { day: "numeric", month: "short" });
       ctx = baseCtx({
         soloGatesLive: true,
         soloEntitlement: { sources: { apple: { tier: "all_access", status: "active", expiresAt: renews, willRenew: true } } },
@@ -414,7 +417,7 @@ describe("inside the iPhone app", () => {
       });
       await renderProgram("p1");
       expect((await screen.findByTestId("solo-welcome")).textContent).toMatch(/Welcome to\s*All Access\./);
-      expect(screen.getByTestId("solo-welcome-note").textContent).toBe("You chose Plus. Your All Access plan stays until 5 Dec, then it switches to Plus.");
+      expect(screen.getByTestId("solo-welcome-note").textContent).toBe(`You chose Plus. Your All Access plan stays until ${when}, then it switches to Plus.`);
     });
 
     it("an App Store error is shown after the reload; a cancel shows nothing", async () => {
