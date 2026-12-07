@@ -40,17 +40,17 @@ describe("Clients → Archived (#313)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Restore/ }));
     expect(app.restoreClient).toHaveBeenCalledWith("r1");
   });
-  it("Delete now needs the full name typed (#315)", async () => {
+  it("Delete is confirmed by typing DELETE — never a tap alone (#315, #344)", async () => {
     render(<CoachClients showToast={() => {}} search="" setSearch={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "Delete now" }));
+    fireEvent.click(screen.getByTestId("delete-now"));
     const del = screen.getByRole("button", { name: /Delete for good/ });
     fireEvent.click(del);
     expect(app.deleteClientNow).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByPlaceholderText("Full name"), { target: { value: "Rusir" } });
+    fireEvent.change(screen.getByTestId("delete-now-input"), { target: { value: "DELET" } });
     fireEvent.click(del);
     expect(app.deleteClientNow).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByPlaceholderText("Full name"), { target: { value: "rusiru" } });
+    fireEvent.change(screen.getByTestId("delete-now-input"), { target: { value: "delete" } });
     await act(async () => fireEvent.click(del));
-    expect(app.deleteClientNow).toHaveBeenCalledWith("r1", "rusiru");
+    expect(app.deleteClientNow).toHaveBeenCalledWith("r1", "delete");
   });
 });

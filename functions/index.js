@@ -509,7 +509,7 @@ exports.deleteArchivedClient = onCall(async (request) => {
   const device = String(request.data?.device || "").slice(0, 40);
   if (refusal) {
     console.warn(`deleteArchivedClient REFUSED (${refusal}) for ${uid} by ${callerUid} on ${device}`);
-    throw new HttpsError("failed-precondition", "Not deleted: the client must be archived and their full name typed.");
+    throw new HttpsError("failed-precondition", "Not deleted: the client must be archived and DELETE typed.");
   }
   console.info(`deleteArchivedClient: deleting ${uid} (${snap.data().name}) by ${callerUid} on ${device}`);
   await purgeClientData(uid);

@@ -92,6 +92,9 @@ function NotificationsPanel({ open, onClose, notifications, onMarkRead, onMarkAl
 // some of the home-indicator margin instead of floating above all of it.
 const TAB_BAR_BOTTOM = "max(calc(env(safe-area-inset-bottom) - 14px), 4px)";
 
+// #343 (owner): Light mode shows the same APEX logo as dark, inverted to ink.
+const COACH_LIGHT_LOGO = { filter: "invert(1) hue-rotate(180deg)" };
+
 export default function CoachShell() {
   const { currentUser, logout, db, markNotificationRead, markAllNotificationsRead } = useApp();
   const navigate = useNavigate();
@@ -235,7 +238,7 @@ export default function CoachShell() {
           Jarvis backdrop (#212) */}
       <div className="dark-chrome hidden md:flex w-20 xl:w-64 shrink-0 h-full sticky top-0 flex-col pt-safe border-r" style={light ? { backgroundColor: "rgba(255,255,255,0.45)", borderColor: "rgba(11,12,16,0.07)", backdropFilter: "blur(26px) saturate(190%)", WebkitBackdropFilter: "blur(26px) saturate(190%)" } : { backgroundColor: "rgba(255,255,255,0.02)", borderColor: "rgba(255,255,255,0.07)" }}>
         <div className="px-5 pt-7 pb-6 flex justify-center xl:justify-start">
-          <Logo variant="mark" tone={light ? "black" : "white"} className="h-8 xl:h-10 w-auto" />
+          <Logo variant="mark" tone="white" className="h-8 xl:h-10 w-auto" style={light ? COACH_LIGHT_LOGO : undefined} />
         </div>
 
         <div className="flex-1 overflow-y-auto overscroll-contain px-2 xl:px-4">
@@ -289,7 +292,7 @@ export default function CoachShell() {
         style={{ transform: "translateZ(0)" }}
       >
         <div className="flex items-center justify-between px-4 py-3">
-          <Logo variant="mark" tone={light ? "black" : "white"} className="h-8 w-auto" />
+          <Logo variant="mark" tone="white" className="h-8 w-auto" style={light ? COACH_LIGHT_LOGO : undefined} />
           <div className="flex items-center gap-2">
             <button
               onClick={toggleTheme}

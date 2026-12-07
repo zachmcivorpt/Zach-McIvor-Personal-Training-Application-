@@ -143,8 +143,9 @@ describe("Nothing is archived or deleted without the typed name (#315)", () => {
 
   it("deleteClientNow refuses without the name, and for a client who isn't archived", async () => {
     setup([rusiru]);
-    await act(async () => api.deleteClientNow("r1"));
-    await act(async () => api.deleteClientNow("r1", "Rusiru")); // live, not archived
+    await act(async () => expect(api.deleteClientNow("r1")).rejects.toThrow(/nothing was deleted/));
+    await act(async () => expect(api.deleteClientNow("r1", "Rusiru")).rejects.toThrow(/Archive the client first/)); // live, not archived
+    await act(async () => expect(api.deleteClientNow("r1", "DELETE")).rejects.toThrow(/nothing was deleted/)); // DELETE only for archived
     expect(fb.calls).toEqual([]);
     expect(fb.deletes).toEqual([]);
   });
@@ -152,7 +153,8 @@ describe("Nothing is archived or deleted without the typed name (#315)", () => {
   it("the app never deletes an activated client's records itself", async () => {
     setup([{ ...rusiru, archivedAt: Date.now(), accessPaused: true }]);
     await act(async () => api.deleteClientNow("r1", "Rusiru"));
+    await act(async () => api.deleteClientNow("r1", "delete")); // #344: DELETE confirms an archived client
     expect(fb.deletes).toEqual([]);
-    expect(fb.calls.map(([n]) => n)).toEqual(["deleteArchivedClient"]);
+    expect(fb.calls.map(([n]) => n)).toEqual(["deleteArchivedClient", "deleteArchivedClient"]);
   });
 });

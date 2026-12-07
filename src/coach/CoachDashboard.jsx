@@ -855,7 +855,7 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
         <div className="min-w-0 xl:col-span-5">
           <section className="relative mb-8 min-w-0 scroll-mt-20" id="hud-attention" data-testid="hud-attention">
             <HudHead code="03" title="Needs attention" meta={visibleNeedsAttention.length > 0 ? String(visibleNeedsAttention.length) : null} />
-            <div className="border-t" style={{ borderColor: "rgba(255,255,255,0.22)" }}>
+            <div className="cg-feed overflow-hidden border-t" style={{ borderColor: "rgba(255,255,255,0.22)" }}>
               {visibleNeedsAttention.length === 0 ? (
                 // Calm system-status panel, not a boring grey alert box — a
                 // quiet confirmation that everything's fine, same restrained
@@ -886,7 +886,7 @@ export default function CoachDashboard({ onNavigate, onOpenClient, onOpenLibrary
         </div>
         <section className="relative mb-8 min-w-0 md:col-span-2 xl:col-span-3" data-testid="hud-feed">
           <HudHead code="04" title="Recent activity" meta="Live feed" />
-          <div className="border-t md:max-h-[420px] xl:max-h-[640px] md:overflow-y-auto" style={{ borderColor: "rgba(255,255,255,0.22)" }} data-testid="recent-activity">
+          <div className="cg-feed border-t md:max-h-[420px] xl:max-h-[640px] md:overflow-y-auto" style={{ borderColor: "rgba(255,255,255,0.22)" }} data-testid="recent-activity">
             {recentActivity.length === 0 ? (
               <p className="text-white text-sm text-center py-8">Nothing yet — activity from your clients will show up here.</p>
             ) : (

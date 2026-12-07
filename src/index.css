@@ -468,16 +468,58 @@ html.coach-light :is([style*="background-color: rgb(10, 10, 11)"], [style*="back
 html.coach-light :is([style*="background-color: rgb(5, 5, 6)"], [style*="background: rgb(5, 5, 6)"]):not(:is([data-keep-dark], .keep-dark) *):not([data-keep-dark]) { background-color: #FFFFFF !important; }
 html.coach-light :is([style*="background-color: rgb(10, 10, 12)"], [style*="background: rgb(10, 10, 12)"]):not(:is([data-keep-dark], .keep-dark) *):not([data-keep-dark]) { background-color: #FFFFFF !important; }
 html.coach-light :is([style*="background-color: rgb(8, 9, 12)"], [style*="background: rgb(8, 9, 12)"]):not(:is([data-keep-dark], .keep-dark) *):not([data-keep-dark]) { background-color: #FFFFFF !important; }
-html.coach-light :is([style*="background-color: rgb(20, 20, 20)"], [style*="background: rgb(20, 20, 20)"]):not(:is([data-keep-dark], .keep-dark) *):not([data-keep-dark]) { background-color: rgba(11,12,16,0.035) !important; }
-html.coach-light :is([style*="background-color: rgb(28, 28, 28)"], [style*="background: rgb(28, 28, 28)"]):not(:is([data-keep-dark], .keep-dark) *):not([data-keep-dark]) { background-color: rgba(11,12,16,0.035) !important; }
-html.coach-light :is([style*="background-color: rgb(28, 28, 30)"], [style*="background: rgb(28, 28, 30)"]):not(:is([data-keep-dark], .keep-dark) *):not([data-keep-dark]) { background-color: rgba(11,12,16,0.035) !important; }
-html.coach-light :is([style*="background-color: rgb(18, 18, 18)"], [style*="background: rgb(18, 18, 18)"]):not(:is([data-keep-dark], .keep-dark) *):not([data-keep-dark]) { background-color: rgba(11,12,16,0.035) !important; }
-html.coach-light :is([style*="background-color: rgb(26, 26, 26)"], [style*="background: rgb(26, 26, 26)"]):not(:is([data-keep-dark], .keep-dark) *):not([data-keep-dark]) { background-color: rgba(11,12,16,0.035) !important; }
+html.coach-light :is([style*="background-color: rgb(20, 20, 20)"], [style*="background: rgb(20, 20, 20)"]):not(:is([data-keep-dark], .keep-dark) *):not([data-keep-dark]) { background-color: transparent !important; background-image: var(--cg-card-bg) !important; box-shadow: var(--cg-card-shadow) !important; -webkit-backdrop-filter: var(--cg-card-blur); backdrop-filter: var(--cg-card-blur); }
+html.coach-light :is([style*="background-color: rgb(28, 28, 28)"], [style*="background: rgb(28, 28, 28)"]):not(:is([data-keep-dark], .keep-dark) *):not([data-keep-dark]) { background-color: transparent !important; background-image: var(--cg-inset-bg) !important; box-shadow: var(--cg-inset-shadow) !important; }
+html.coach-light :is([style*="background-color: rgb(28, 28, 30)"], [style*="background: rgb(28, 28, 30)"]):not(:is([data-keep-dark], .keep-dark) *):not([data-keep-dark]) { background-color: transparent !important; background-image: var(--cg-inset-bg) !important; box-shadow: var(--cg-inset-shadow) !important; }
+html.coach-light :is([style*="background-color: rgb(18, 18, 18)"], [style*="background: rgb(18, 18, 18)"]):not(:is([data-keep-dark], .keep-dark) *):not([data-keep-dark]) { background-color: transparent !important; background-image: var(--cg-inset-bg) !important; box-shadow: var(--cg-inset-shadow) !important; }
+html.coach-light :is([style*="background-color: rgb(26, 26, 26)"], [style*="background: rgb(26, 26, 26)"]):not(:is([data-keep-dark], .keep-dark) *):not([data-keep-dark]) { background-color: transparent !important; background-image: var(--cg-inset-bg) !important; box-shadow: var(--cg-inset-shadow) !important; }
 html.coach-light :is([style*="background-color: rgba(255, 255, 255, 0.0"], [style*="background: rgba(255, 255, 255, 0.0"], [style*="background-color: rgba(255, 255, 255, 0.1"]):not(:is([data-keep-dark], .keep-dark) *):not([data-keep-dark]) { background-color: rgba(11,12,16,0.04) !important; }
-html.coach-light :is([style*="border-color: rgba(255, 255, 255"], [style*="border-color: rgb(42, 42, 42)"]):not(:is([data-keep-dark], .keep-dark) *):not([data-keep-dark]) { border-color: rgba(11,12,16,0.1) !important; }
-html.coach-light :is([style*="border: 1px solid rgba(255, 255, 255"], [style*="border-bottom: 1px solid rgba(255, 255, 255"], [style*="border-top: 1px solid rgba(255, 255, 255"]):not(:is([data-keep-dark], .keep-dark) *):not([data-keep-dark]) { border-color: rgba(11,12,16,0.1) !important; }
-html.coach-light :is(.bg-\[\#1C1C1C\], .bg-\[\#141414\], .bg-\[\#0A0A0B\], .bg-\[\#090909\]):not(:is([data-keep-dark], .keep-dark) *):not([data-keep-dark]) { background-color: rgba(11,12,16,0.035) !important; }
+html.coach-light :is([style*="border-color: rgba(255, 255, 255"], [style*="border-color: rgb(42, 42, 42)"]):not(:is([data-keep-dark], .keep-dark) *):not([data-keep-dark]) { border-color: var(--cg-line) !important; }
+html.coach-light :is([style*="border: 1px solid rgba(255, 255, 255"], [style*="border-bottom: 1px solid rgba(255, 255, 255"], [style*="border-top: 1px solid rgba(255, 255, 255"]):not(:is([data-keep-dark], .keep-dark) *):not([data-keep-dark]) { border-color: var(--cg-line) !important; }
+html.coach-light :is(.bg-\[\#1C1C1C\], .bg-\[\#141414\], .bg-\[\#0A0A0B\], .bg-\[\#090909\]):not(:is([data-keep-dark], .keep-dark) *):not([data-keep-dark]) { background-color: transparent !important; background-image: var(--cg-inset-bg) !important; box-shadow: var(--cg-inset-shadow) !important; }
 html.coach-light input:not(:is([data-keep-dark], .keep-dark) *)::placeholder,
 html.coach-light textarea:not(:is([data-keep-dark], .keep-dark) *)::placeholder {
   color: rgba(11, 12, 16, 0.4);
 }
+
+/* #342 Light: flowing glass (owner, 2026-12-07: "I don't like the lines, the
+   black … it looks old … we want it to flow looking glass morphism").
+   Light only — dark keeps its values. Cards are see-through white frosted
+   glass with soft corners; borders become the glass's own white rim
+   (no grey hairlines or boxes); no black blocks. */
+html.coach-light {
+  --cg-page-image: radial-gradient(70% 45% at 100% 0%, rgba(160,166,180,0.22), transparent 70%), radial-gradient(60% 45% at 0% 45%, rgba(160,166,180,0.18), transparent 70%), radial-gradient(60% 40% at 80% 95%, rgba(160,166,180,0.16), transparent 70%);
+  --cg-card-bg: linear-gradient(180deg, rgba(255,255,255,0.82) 0%, rgba(255,255,255,0.5) 100%);
+  --cg-card-shadow: 0 1px 2px rgba(16,18,24,0.04), 0 14px 34px -14px rgba(16,18,24,0.18), inset 0 1px 0 #FFFFFF, inset 0 0 0 1px rgba(255,255,255,0.7);
+  --cg-card-blur: blur(24px) saturate(180%);
+  --cg-inset-bg: linear-gradient(180deg, rgba(255,255,255,0.7) 0%, rgba(255,255,255,0.45) 100%);
+  --cg-inset-shadow: 0 1px 2px rgba(16,18,24,0.05), 0 6px 16px -10px rgba(16,18,24,0.14), inset 0 1px 0 #FFFFFF;
+  --cg-line: transparent;
+  --cg-glass-bg: var(--cg-card-bg);
+  --cg-glass-border: 1px solid rgba(255,255,255,0.9);
+  --cg-glass-blur: var(--cg-card-blur);
+  --cg-glass-shadow: var(--cg-card-shadow);
+  --cg-hud-bg: var(--cg-card-bg);
+  --cg-hud-shadow: var(--cg-card-shadow);
+  --cg-rule: rgba(11,12,16,0.06);
+  --cg-row-rule: transparent;
+  --cg-ink: #16171C;
+}
+/* Soft, modern corners (dark keeps the console's sharp edges). */
+html.coach-light .coach-shell :is(.rounded-3xl, .rounded-t-3xl) { border-radius: 26px !important; }
+html.coach-light .coach-shell .rounded-2xl { border-radius: 22px !important; }
+html.coach-light .coach-shell .rounded-xl { border-radius: 14px !important; }
+html.coach-light .coach-shell .rounded-lg { border-radius: 10px !important; }
+/* Tailwind hairlines (borders and dividers) fade into the glass. */
+html.coach-light .coach-shell :is([class*="border-white/"], .border-white\/\[0\.06\]):not(input):not(textarea):not(select) { border-color: rgba(255,255,255,0.8); }
+html.coach-light .coach-shell [class*="divide-white/"] > :not(:last-child) { border-color: rgba(11,12,16,0.05); }
+/* Outline pills and letter avatars: soft glass, never a black ring. */
+html.coach-light .coach-shell .border.border-white\/20.rounded-full { background: rgba(255,255,255,0.65); border-color: rgba(255,255,255,0.95); box-shadow: 0 2px 8px -4px rgba(16,18,24,0.18); }
+html.coach-light .coach-shell .bg-white\/10.border-white\/15.rounded-full { background: linear-gradient(180deg, #FFFFFF, rgba(236,238,243,0.9)); border-color: #FFFFFF; box-shadow: 0 2px 8px -3px rgba(16,18,24,0.2); }
+/* The blue beam across a page header's top edge: gone in Light. */
+html.coach-light .cg-beam { display: none; }
+/* Library → Programs cards: frosted white glass, the APEX mark in soft ink. */
+html.coach-light .cg-program-card { background: var(--cg-card-bg) !important; box-shadow: var(--cg-card-shadow) !important; border: 1px solid rgba(255,255,255,0.9) !important; }
+html.coach-light .cg-program-mark { filter: invert(1); opacity: 0.35; }
+/* Overview's Recent activity: one glass card, rows separated by space. */
+html.coach-light .cg-feed { background-image: var(--cg-card-bg); box-shadow: var(--cg-card-shadow); -webkit-backdrop-filter: var(--cg-card-blur); backdrop-filter: var(--cg-card-blur); border-radius: 22px; padding: 4px 16px; border-color: transparent !important; }
