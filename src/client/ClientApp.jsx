@@ -417,6 +417,32 @@ export function useClientDark() {
   return useContext(ClientThemeContext);
 }
 
+// Calories shown as CONSUMED (default) or REMAINING (#340): one choice for
+// Home's Nutrition card and the Nutrition tab, picked by each client in
+// Profile > Calories and kept on this phone per person, like Appearance.
+export const CalorieViewContext = createContext({ view: "consumed", setView: () => {} });
+export function useCalorieView() {
+  return useContext(CalorieViewContext);
+}
+export function readCalorieView(key) {
+  try {
+    return localStorage.getItem(key) === "remaining" ? "remaining" : "consumed";
+  } catch {
+    return "consumed";
+  }
+}
+// The headline figure both cards show. Consumed: what's logged (red once
+// over). Remaining: what's left, or how much over in red — never "0 left".
+// `side` is the other figure, shown smaller.
+export function calorieHeadline(view, value, target) {
+  const st = calorieStatus(value, target);
+  const eaten = Math.round(Number(value) || 0);
+  if (view === "remaining") {
+    return { ...st, figure: st.amount, label: st.over ? "CALORIES OVER" : "CALORIES REMAINING", side: { amount: eaten, word: "eaten", red: false } };
+  }
+  return { ...st, figure: eaten, label: "CALORIES CONSUMED", side: { amount: st.amount, word: st.over ? "over" : "left", red: st.over } };
+}
+
 /* ============================================================================
    HOME
 ============================================================================ */
@@ -721,7 +747,8 @@ export function NutritionSummaryCard({ nutrition, targets, onLogFood, onLogWater
   // length on every day: iOS WebKit could leave a lengthened title
   // half-drawn over a backdrop-filter card (#111).
   const [cal, ...macros] = items;
-  const calStatus = calorieStatus(cal.value, cal.target);
+  const { view: calView } = useCalorieView();
+  const calStatus = calorieHeadline(calView, cal.value, cal.target);
   const outlineBtn = dark ? "border border-white/20 text-white" : "border border-black/15 text-black";
   return (
     <div
@@ -738,12 +765,12 @@ export function NutritionSummaryCard({ nutrition, targets, onLogFood, onLogWater
       </div>
       <div className={`mt-3 pt-4 border-t ${border}`}>
         <div className="flex items-baseline justify-between gap-3">
-          <p className={`text-[22px] leading-none font-semibold tracking-[-0.02em] tabular-nums ${primaryText}`}>
-            {cal.value.toLocaleString()}
-            <span className={`text-[13px] font-normal tracking-normal ${muted50}`}> / {Number(cal.target).toLocaleString()} kcal</span>
+          <p className={`text-[22px] leading-none font-semibold tracking-[-0.02em] tabular-nums ${calView === "remaining" && calStatus.over ? "" : primaryText}`} style={calView === "remaining" && calStatus.over ? { color: OVER_RED } : undefined} data-testid="home-calories-figure">
+            {calStatus.figure.toLocaleString()}
+            <span className={`text-[13px] font-normal tracking-normal ${muted50}`}>{calView === "remaining" ? (calStatus.over ? " over · " : " left · ") : " / "}{Number(cal.target).toLocaleString()} kcal</span>
           </p>
-          <p className={`text-[13px] tabular-nums shrink-0 ${calStatus.over ? "" : muted50}`} style={calStatus.over ? { color: OVER_RED } : undefined}>
-            <span className={`font-semibold ${calStatus.over ? "" : primaryText}`}>{calStatus.amount.toLocaleString()}</span> {calStatus.over ? "over" : "left"}
+          <p className={`text-[13px] tabular-nums shrink-0 ${calStatus.side.red ? "" : muted50}`} style={calStatus.side.red ? { color: OVER_RED } : undefined} data-testid="home-calories-side">
+            <span className={`font-semibold ${calStatus.side.red ? "" : primaryText}`}>{calStatus.side.amount.toLocaleString()}</span> {calStatus.side.word}
           </p>
         </div>
         <div className="mt-3">
@@ -5563,7 +5590,8 @@ export function NutritionScreen({
     return localDateKey(d);
   }, [navOffset]);
   const nutrition = nutritionByDateKey[viewDateKey] || DEFAULT_NUTRITION;
-  const calStatus = calorieStatus(nutrition.calories, targets.calories);
+  const { view: calView } = useCalorieView();
+  const calStatus = calorieHeadline(calView, nutrition.calories, targets.calories);
   // AI Nutrition Help always reasons about TODAY's actual progress, not
   // whichever day the date-nav above happens to be browsing — asking "what
   // should I eat" while looking back at yesterday's log must never get
@@ -5863,12 +5891,15 @@ export function NutritionScreen({
           style={clientGlass(dark)}
         >
             <div className="relative">
-            <p className={`${dark ? "text-white/50" : "text-black/45"} text-[11px] font-bold tracking-[0.12em] mb-2`}>{calStatus.over ? "CALORIES OVER" : "CALORIES REMAINING"}</p>
+            <p className={`${dark ? "text-white/50" : "text-black/45"} text-[11px] font-bold tracking-[0.12em] mb-2`}>{calStatus.label}</p>
             <div className="flex items-baseline gap-2">
-              <span className={`${calStatus.over ? "" : dark ? "text-white" : "text-black"} text-[28px] leading-none font-bold`} style={calStatus.over ? { color: OVER_RED } : undefined}>
-                {calStatus.amount.toLocaleString()}
+              <span className={`${calStatus.over ? "" : dark ? "text-white" : "text-black"} text-[28px] leading-none font-bold tabular-nums`} style={calStatus.over ? { color: OVER_RED } : undefined} data-testid="nutrition-calories-figure">
+                {calStatus.figure.toLocaleString()}
               </span>
               <span className={`${dark ? "text-white/40" : "text-black/40"} text-sm`}>of {targets.calories.toLocaleString()} kcal</span>
+              <span className={`ml-auto text-[13px] tabular-nums ${calStatus.side.red ? "" : dark ? "text-white/50" : "text-black/45"}`} style={calStatus.side.red ? { color: OVER_RED } : undefined} data-testid="nutrition-calories-side">
+                <span className="font-semibold">{calStatus.side.amount.toLocaleString()}</span> {calStatus.side.word}
+              </span>
             </div>
             <div className="mt-2.5">
               <ProgressBar trackClassName={dark ? "bg-white/15" : "bg-black/8"}
@@ -7947,6 +7978,34 @@ function NotificationsCenterSheet({ open, onClose, items }) {
    PROFILE TAB
 ============================================================================ */
 
+// Profile > Calories (#340): Consumed / Remaining for Home and Nutrition.
+function CalorieViewSwitch({ dark, joined }) {
+  const { view, setView } = useCalorieView();
+  return (
+    <div className={`flex items-center justify-between py-3 mb-5 ${joined ? "-mt-5 border-b" : "border-y"} ${dark ? "border-white/10" : "border-black/8"}`}>
+      <span className="text-sm font-semibold">Calories</span>
+      <span className="flex gap-1.5" role="group" aria-label="Calories">
+        {[["Consumed", "consumed"], ["Remaining", "remaining"]].map(([label, value]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={view === value}
+            onClick={() => view !== value && setView(value)}
+            className="h-7 px-3 rounded-full text-[10px] font-extrabold uppercase tracking-[0.1em]"
+            style={
+              view === value
+                ? { backgroundColor: dark ? "#fff" : "#14130F", color: dark ? "#0A0A0B" : "#fff" }
+                : { border: `1px solid ${dark ? "rgba(255,255,255,0.1)" : "rgba(20,19,15,0.08)"}`, color: dark ? "rgba(255,255,255,0.55)" : "rgba(20,19,15,0.55)" }
+            }
+          >
+            {label}
+          </button>
+        ))}
+      </span>
+    </div>
+  );
+}
+
 export function ProfileScreen({
   user,
   onLogout,
@@ -8062,6 +8121,8 @@ export function ProfileScreen({
             </span>
           </div>
         )}
+
+        <CalorieViewSwitch dark={dark} joined={!!onToggleTheme} />
 
         <p className={`text-[11px] font-bold tracking-wide uppercase mb-2.5 ${dark ? "text-white/35" : "text-black/35"}`}>Your coach</p>
         <div className="rounded-2xl overflow-hidden mb-5" style={clientGlass(dark)}>
@@ -9584,6 +9645,21 @@ export default function ClientApp() {
   const storedPick = themePick?.key === themeKey ? themePick.value : readClientThemePick(themeKey);
   const dark = resolveClientDark(storedPick, db.appDesign?.clientDarkMode);
   useClientStatusBar(dark);
+  const calViewKey = `clientCalorieView_${currentUser?.id}`;
+  const [calViewPick, setCalViewPick] = useState(null);
+  const calView = calViewPick?.key === calViewKey ? calViewPick.value : readCalorieView(calViewKey);
+  const calorieViewValue = useMemo(
+    () => ({
+      view: calView,
+      setView: (value) => {
+        try {
+          localStorage.setItem(calViewKey, value);
+        } catch {}
+        setCalViewPick({ key: calViewKey, value });
+      },
+    }),
+    [calView, calViewKey]
+  );
   function chooseClientTheme(nextDark) {
     const value = nextDark ? "dark" : "light";
     try {
@@ -10652,6 +10728,7 @@ export default function ClientApp() {
 
   return (
     <ClientThemeContext.Provider value={dark}>
+    <CalorieViewContext.Provider value={calorieViewValue}>
     <CardSurfaceContext.Provider value={dark ? CLIENT_GLASS_DARK : CLIENT_GLASS_LIGHT}>
     <ClientChromeContext.Provider value={{ notifCount: notificationItems.length, onOpenNotifications: () => setNotifOpen(true), onOpenProfile: () => setTab("profile") }}>
     {/* #279: the owner's mock-up page — soft grey with a light streak (light), near-black (dark). */}
@@ -11066,6 +11143,7 @@ export default function ClientApp() {
     </div>
     </ClientChromeContext.Provider>
     </CardSurfaceContext.Provider>
+    </CalorieViewContext.Provider>
     </ClientThemeContext.Provider>
   );
 }
