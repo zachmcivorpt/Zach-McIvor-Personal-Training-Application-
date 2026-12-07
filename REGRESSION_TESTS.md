@@ -4255,6 +4255,12 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Fix**: `CoachDashboard` keeps the unsaved edit in `notesDraftRef`; `CoachNotesCard` starts from it (and stays "Unsaved") and clears it after a save.
 - **Tests**: `src/coach/coachNotesRotate339.test.jsx` (REAL CoachDashboard, a live matchMedia): type, cross to wide and back — the text stays, Save stays enabled, and Save sends the typed text. Fails on the code before this change. Also checked this audit: the whole suite run with the clock 45 and 200 days ahead (no other test tied to today's date, like #338's 5 Dec one), lint, build, undefined-name scan.
 
+### 340. Calories consumed on Home and Nutrition, with a Consumed / Remaining switch (owner, 2026-12-07)
+
+- **Problem**: Home's Nutrition card led with calories CONSUMED (1,852 / 2,250 kcal) while the Nutrition tab led with CALORIES REMAINING (398 of 2,250 kcal) — the same day read two ways.
+- **Change**: both cards take their headline from one helper, `calorieHeadline(view, value, target)` (ClientApp.jsx). Default is consumed: the logged figure, with "N left" (or "N over" in red) beside it. Profile > Calories (Consumed / Remaining, under Appearance) switches both to remaining: "N left" / red "CALORIES OVER" with "N eaten" beside it. The choice is per person on the phone (`clientCalorieView_<uid>`, `readCalorieView`), shared through `CalorieViewContext`; over target is never "0 left" in either view (#114).
+- **Tests**: `src/client/calorieView340.test.jsx` renders the real Home card, Nutrition tab and Profile together: consumed by default on both, the Profile switch flips both, over target shows red "over" in both views, headline maths and the saved choice. All 4 fail without the fix (exports missing / Nutrition tab showed remaining).
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical
