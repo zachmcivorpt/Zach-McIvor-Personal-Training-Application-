@@ -1440,6 +1440,7 @@ export function HomeScreen({
   onLogNutrition = null,
 }) {
   const dark = useClientDark();
+  const { view: calView } = useCalorieView();
   // #218: a past day on Home offers the same "Log a cardio session" as today's Training tab.
   const [cardioOpen, setCardioOpen] = useState(false);
   // #248 (owner): Home reads like Train Solo's My Training: centred logo,
@@ -1549,6 +1550,7 @@ export function HomeScreen({
         onOpenNutrition={onLogFood}
         onLogWater={onLogWater}
         overColor={OVER_RED}
+        calView={calView}
       />
       <HomeQuickTiles
         dark={dark}

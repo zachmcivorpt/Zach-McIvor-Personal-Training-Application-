@@ -398,7 +398,7 @@ with numbers clients and coaches can trust. How it's built now:
   AFCD list stays a last resort. `matchesSearch` (search.js) remains the
   plain filter for exercises and the builders.
 - **Nutrition Detail** (#327) shows exactly the cards' figures (`nutritionDetailRows`: same calories, rounding, left/over and colours) and the donut's centre is the day's logged calories, never a separate 4/4/9 total; split percentages add to 100 (`macroEnergySplit`). Frosted glass (`clientGlass`).
-- **Calories consumed vs remaining** (#340, owner): Home's Nutrition card and the Nutrition tab show the SAME view, from `calorieHeadline` — consumed by default; Profile > Calories (Consumed / Remaining) switches both, saved per person on the phone (`clientCalorieView_<uid>`, `CalorieViewContext`). Never let one card show consumed and the other remaining. Keep `calorieView340.test.jsx` passing.
+- **Calories consumed vs remaining** (#340, owner): Home's Nutrition card and the Nutrition tab show the SAME view, from `calorieHeadline` — consumed by default; Profile > Calories (Consumed / Remaining) switches both, saved per person on the phone (`clientCalorieView_<uid>`, `CalorieViewContext`). Never let one card show consumed and the other remaining. Keep `calorieView340.test.jsx` passing. Home's real card is `HomeNutritionCard` (ClientLook.jsx ring, `homeCalorieCentre`), not `NutritionSummaryCard`; over the target BOTH cards say how many over ("N over", red) in either view (#341). Keep `caloriesOverHome341.test.jsx` passing.
 - **Over the calorie target** shows how much over, in red (`calorieStatus`),
   never "0 left"; macro bars use `targetBarColor` (red past 10% over,
   protein exempt) on both Home and the Nutrition tab (#114).

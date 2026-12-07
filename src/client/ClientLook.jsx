@@ -259,10 +259,21 @@ export function macroBarColor(m, ink, overColor) {
 }
 
 // Calories as a ring, protein/carbs/fat with black bars, and water with +Log.
-export function HomeNutritionCard({ dark, nutrition, targets, dayLabel, isToday, onOpenNutrition, onLogWater, overColor }) {
+// The ring's centre follows Profile > Calories (#340): consumed (default) or
+// remaining. Over the target it always says how many over, in red (#341).
+export function homeCalorieCentre(view, cal, target) {
+  const t = Number(target) || 0;
+  const over = t > 0 && cal > t;
+  const gap = Math.abs(Math.round(t - cal));
+  if (view === "remaining") return { over, figure: gap, line: over ? "kcal over" : `left of ${t.toLocaleString()}`, note: null };
+  return { over, figure: cal, line: `/ ${t.toLocaleString()} kcal`, note: over ? `${gap.toLocaleString()} over` : null };
+}
+
+export function HomeNutritionCard({ dark, nutrition, targets, dayLabel, isToday, onOpenNutrition, onLogWater, overColor, calView = "consumed" }) {
   const L = clientLook(dark);
   const cal = Math.round(nutrition.calories || 0);
-  const over = targets.calories > 0 && cal > targets.calories;
+  const centre = homeCalorieCentre(calView, cal, targets.calories);
+  const over = centre.over;
   const r1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
   const macros = [
     // #294: carbs / fat bars red past 10% over (#114's rule); protein never.
@@ -285,12 +296,17 @@ export function HomeNutritionCard({ dark, nutrition, targets, dayLabel, isToday,
           {/* #294/#297: red once over target; green within 10% under; blue before that. */}
           <Ring value={cal} max={targets.calories} size={88} stroke={5} dark={dark} color={calorieRingColor(cal, targets.calories, overColor)} />
           <span className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-[18px] font-bold tabular-nums leading-none" style={over ? { color: overColor } : undefined}>
-              {cal.toLocaleString()}
+            <span className="text-[18px] font-bold tabular-nums leading-none" style={over ? { color: overColor } : undefined} data-testid="home-cal-figure">
+              {centre.figure.toLocaleString()}
             </span>
-            <span className="text-[9px] mt-0.5 tabular-nums" style={{ color: L.muted }}>
-              / {Number(targets.calories || 0).toLocaleString()} kcal
+            <span className="text-[9px] mt-0.5 tabular-nums" style={over && calView === "remaining" ? { color: overColor } : { color: L.muted }} data-testid="home-cal-line">
+              {centre.line}
             </span>
+            {centre.note && (
+              <span className="text-[9px] font-semibold tabular-nums leading-tight" style={{ color: overColor }} data-testid="home-cal-over">
+                {centre.note}
+              </span>
+            )}
           </span>
         </div>
         <div className="flex-1 min-w-0 grid grid-cols-3 self-stretch border-l" style={{ borderColor: L.line }}>
