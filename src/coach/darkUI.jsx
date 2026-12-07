@@ -217,7 +217,7 @@ export function DarkPageHeader({ title, subtitle, right, texture = false }) {
   return (
     <div className="relative overflow-hidden rounded-2xl mb-4 border" style={glass ? GLASS : { backgroundColor: CLIENT_DARK_SURFACE, borderColor: CLIENT_DARK_BORDER }}>
       {texture && <MountainTexture />}
-      <div className="absolute top-0 left-0 right-0 h-px" style={{ background: `linear-gradient(90deg, transparent, ${MEASURE_BLUE}, transparent)` }} />
+      <div className="cg-beam absolute top-0 left-0 right-0 h-px" style={{ background: `linear-gradient(90deg, transparent, ${MEASURE_BLUE}, transparent)` }} />
       <div className="relative flex items-center justify-between gap-3 px-5 py-5 sm:px-7 sm:py-6">
         <div className="min-w-0">
           <h1 className="text-white text-xl sm:text-2xl font-bold leading-tight truncate">{title}</h1>

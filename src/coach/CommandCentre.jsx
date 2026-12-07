@@ -65,7 +65,7 @@ function Section({ id, title, meta, headerRight, rows, ready, renderLine, onOpen
         <h2 className="text-white text-[17px] font-semibold tracking-[-0.01em]">{title}</h2>
         {headerRight || <span className="text-white/50 text-[13px] truncate">{meta}</span>}
       </div>
-      <div className="border-t" style={{ borderColor: SECTION_RULE }} data-testid={`cc-${id}-list`}>
+      <div className="cg-feed border-t" style={{ borderColor: SECTION_RULE }} data-testid={`cc-${id}-list`}>
         {!ready ? (
           <p className="text-white/50 text-sm text-center py-8">Loading…</p>
         ) : shown.length === 0 ? (

@@ -557,12 +557,12 @@ function ProgramCardsGrid({ programs, onOpen, onNew, menu }) {
                 key={p.id}
                 onClick={() => onOpen(p.id)}
                 data-testid="program-card"
-                className="relative h-40 rounded-2xl overflow-hidden text-left active:scale-[0.98] transition-transform"
+                className="cg-program-card relative h-40 rounded-2xl overflow-hidden text-left active:scale-[0.98] transition-transform"
                 style={{ ...GLASS, background: "linear-gradient(160deg, rgba(255,255,255,0.045), rgba(0,0,0,0.55) 60%)" }}
               >
                 {/* Glassy white APEX mark on black (owner, #213). */}
                 <div
-                  className="absolute -right-3 -top-2 pointer-events-none"
+                  className="cg-program-mark absolute -right-3 -top-2 pointer-events-none"
                   aria-hidden="true"
                   style={{ WebkitMaskImage: "linear-gradient(200deg, #000 30%, rgba(0,0,0,0.35))", maskImage: "linear-gradient(200deg, #000 30%, rgba(0,0,0,0.35))" }}
                 >

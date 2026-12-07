@@ -4267,6 +4267,12 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Fix**: the ring's centre comes from `homeCalorieCentre(view, cal, target)`. Consumed: the figure, "/ target kcal", then "N over" in red once over. Remaining: "N left of target", or "N kcal over" in red. HomeScreen passes `calView` from `CalorieViewContext`. The Nutrition tab already showed "N over" in red in both views (#340).
 - **Tests**: `src/client/caloriesOverHome341.test.jsx` renders the real HomeScreen: "150 over" in red at 2,550 / 2,400, no over line under target, the remaining view on Home, and the centre maths. All 4 fail without the fix.
 
+### 342. Coach console Light mode: flowing glass, no lines, no black (owner, 2026-12-07)
+
+- **Problem**: in the coach console's Light mode (#338) the Clients cards, Library > Programs and Overview's Recent activity looked old: every row was boxed by grey hairlines (the console's `[style*="border-color"]` rule forces 1px borders, and Light mapped them to grey), corners were the console's sharp 2–4px, the program cards kept their near-black gradient, and a blue beam ran along the page header.
+- **Fix** (Light only — every dark value is untouched): `index.css` `#342` block. Inline dark card fills become see-through white frosted glass (`--cg-card-bg`, `--cg-card-shadow`, `blur(24px) saturate(180%)`), nested fills a lighter glass (`--cg-inset-bg`); inline borders become `--cg-line: transparent` (no hairlines or boxes, the glass's own lit rim remains); soft corners (22px cards, 14 / 10px controls); `GLASS` / HUD tokens use the same glass; outline pills and letter avatars are soft glass. Hooks: `cg-program-card` / `cg-program-mark` (Library cards white glass, APEX mark in soft ink), `cg-feed` (Recent activity, Needs attention, Training / Nutrition command centre lists = one glass card each, rows separated by space), `cg-beam` (header beam hidden in Light).
+- **Regression tests**: `src/coach/coachGlass342.test.js` (Light: no grey hairline mapping, card glass, soft corners and the hooks; dark: sharp edges and its border rule unchanged). Without the fix all 4 fail (checked by stashing the change). `coachLight338`, `coachNotesWide338`, `coachNotesRotate339` still pass; full suite 1781 passed. Screenshots (phone 390 + iPad 1180, Light and Dark) checked in a browser: dark identical to before.
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical
