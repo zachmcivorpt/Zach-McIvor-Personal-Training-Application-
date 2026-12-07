@@ -4261,6 +4261,12 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Change**: both cards take their headline from one helper, `calorieHeadline(view, value, target)` (ClientApp.jsx). Default is consumed: the logged figure, with "N left" (or "N over" in red) beside it. Profile > Calories (Consumed / Remaining, under Appearance) switches both to remaining: "N left" / red "CALORIES OVER" with "N eaten" beside it. The choice is per person on the phone (`clientCalorieView_<uid>`, `readCalorieView`), shared through `CalorieViewContext`; over target is never "0 left" in either view (#114).
 - **Tests**: `src/client/calorieView340.test.jsx` renders the real Home card, Nutrition tab and Profile together: consumed by default on both, the Profile switch flips both, over target shows red "over" in both views, headline maths and the saved choice. All 4 fail without the fix (exports missing / Nutrition tab showed remaining).
 
+### 341. Home says how many calories over; Home's ring follows Profile > Calories (owner, 2026-12-07)
+
+- **Problem**: over the calorie target, Home's real Nutrition card (`HomeNutritionCard`, the ring in ClientLook.jsx) showed only "2,550 / 2,400 kcal" in red — never how many over. #340 had wired the switch into the unused `NutritionSummaryCard`, so the ring also never followed Profile > Calories.
+- **Fix**: the ring's centre comes from `homeCalorieCentre(view, cal, target)`. Consumed: the figure, "/ target kcal", then "N over" in red once over. Remaining: "N left of target", or "N kcal over" in red. HomeScreen passes `calView` from `CalorieViewContext`. The Nutrition tab already showed "N over" in red in both views (#340).
+- **Tests**: `src/client/caloriesOverHome341.test.jsx` renders the real HomeScreen: "150 over" in red at 2,550 / 2,400, no over line under target, the remaining view on Home, and the centre maths. All 4 fail without the fix.
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical
