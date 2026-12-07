@@ -27,7 +27,7 @@ import {
 } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { auth, db as firestore, functions } from "./firebase";
-import { nameConfirmed, bulkConfirmed, deviceLabel } from "./clientRemoval";
+import { nameConfirmed, bulkConfirmed, deleteConfirmed, deviceLabel } from "./clientRemoval";
 import { sendResetEmail } from "./passwordReset";
 import { inviteCode } from "./id";
 import { SEED_EXERCISES, SEED_PROGRAMS } from "./seed";
@@ -1200,12 +1200,15 @@ export function AppProvider({ children }) {
       // deleted ONLY by the server (deleteArchivedClient), which refuses
       // unless they're already archived and the name matches — the app no
       // longer deletes a client's records itself.
+      // #344: an archived client is confirmed with DELETE (or their name);
+      // a refusal throws so the screen says why instead of looking done.
       deleteClientNow(clientId, confirmation) {
         const target = [...db.users, ...(db.archivedClients || [])].find((u) => u.id === clientId);
-        if (!target) return;
-        if (!nameConfirmed(confirmation, target.name)) {
+        if (!target) return Promise.reject(new Error("Couldn't find that client — nothing was deleted."));
+        const ok = target.archivedAt ? deleteConfirmed(confirmation, target.name) : nameConfirmed(confirmation, target.name);
+        if (!ok) {
           console.error("deleteClientNow refused: not confirmed by typing", clientId);
-          return;
+          return Promise.reject(new Error("Type DELETE to confirm — nothing was deleted."));
         }
         if (target._source === "invite") {
           // The invite id IS the draft doc's id (see createInvite/updateUser's
@@ -1221,7 +1224,7 @@ export function AppProvider({ children }) {
         }
         if (!target.archivedAt) {
           console.error("deleteClientNow refused: archive the client first", clientId);
-          return;
+          return Promise.reject(new Error("Archive the client first — nothing was deleted."));
         }
         return httpsCallable(functions, "deleteArchivedClient")({ uid: clientId, confirmName: confirmation, device: deviceLabel() });
       },

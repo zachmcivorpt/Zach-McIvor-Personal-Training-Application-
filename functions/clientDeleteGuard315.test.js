@@ -25,6 +25,13 @@ describe("deleteNowRefusal (#315)", () => {
     expect(deleteNowRefusal(archived, undefined)).toBe("name-mismatch");
     expect(deleteNowRefusal({ ...archived, name: "" }, "")).toBe("name-mismatch");
   });
+  it("#344: DELETE (any case) confirms an archived client; curly quotes match straight ones", () => {
+    expect(deleteNowRefusal(archived, "DELETE")).toBeNull();
+    expect(deleteNowRefusal(archived, " delete ")).toBeNull();
+    expect(deleteNowRefusal({ ...archived, archivedAt: undefined }, "DELETE")).toBe("not-archived");
+    expect(deleteNowRefusal(archived, "DELET")).toBe("name-mismatch");
+    expect(deleteNowRefusal({ ...archived, name: "Geoff O'Brien" }, "geoff o\u2019brien")).toBeNull();
+  });
   it("refuses the coach and missing profiles", () => {
     expect(deleteNowRefusal({ ...archived, role: "coach" }, "Rusiru Perera")).toBe("not-a-client");
     expect(deleteNowRefusal(null, "x")).toBe("not-found");

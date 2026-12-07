@@ -4279,6 +4279,12 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Fix**: `CoachShell` always asks for the dark-mode logo (`tone="white"`) and, in Light, draws it in ink with `COACH_LIGHT_LOGO` (`invert(1) hue-rotate(180deg)`). Dark is unchanged.
 - **Regression tests**: `src/coach/coachLogo343.test.js` (both bars use the dark logo, inverted in Light, never `tone={light ? "black" …}`). Fails without the fix (checked by stashing `CoachShell.jsx`); `coachLight338` still passes. Checked in a browser: Light shows the APEX mark.
 
+### 344. Deleting an archived client is simple: type DELETE (owner, 2026-12-07)
+
+- **Problem**: the owner archived a client (Geoff) and couldn't delete him. Clients → Archived → "Delete now" only enabled once the client's exact full name was typed, which is easy to miss (a stored surname, iPhone smart apostrophes ’ vs ', autocorrect), and a refusal in `deleteClientNow` returned quietly, so nothing said why. The faint red "Delete now" text was also hard to see in Light.
+- **Fix**: an ALREADY-archived client is confirmed by typing DELETE (any case) — `deleteConfirmed` / `DELETE_WORD` (`src/lib/clientRemoval.js`), with the same rule on the server (`deleteNowRefusal`, `functions/clientArchive.js`). The full name still works; curly quotes match straight ones. A live client still can't be deleted at all (archive first), and Remove client still needs the typed name (#315). `deleteClientNow` now rejects with a reason ("Type DELETE to confirm", "Archive the client first") that the sheet shows as a toast. The Archived row's button is a clear red "Delete" with a bin icon.
+- **Regression tests**: `functions/clientDeleteGuard315.test.js` (DELETE any case allowed only when archived; DELET refused; curly-quote name), `src/coach/CoachClientsArchived313.test.jsx` (DELET → nothing, delete → deleteClientNow), `src/lib/AppContext.archiveClient313.test.jsx` (refusals reject with a reason; DELETE works only for an archived client; still only the server deletes). 4 fail without the fix (checked by stashing it). Checked in a browser: Archived → Delete → type "delete" → Delete for good enabled. Needs the functions deploy (runs on merge) for the server to accept DELETE.
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical

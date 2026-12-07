@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useApp, getCurrentPhase, getNextPhase, needsNewPhaseSoon } from "../lib/AppContext";
 import { localDateKey } from "../lib/dateKey";
-import { nameConfirmed, bulkConfirmed } from "../lib/clientRemoval";
+import { nameConfirmed, bulkConfirmed, deleteConfirmed, DELETE_WORD } from "../lib/clientRemoval";
 import { Pill, BottomSheet, Field, TextInput, PrimaryButton, SecondaryButton, DangerButton, Avatar, ProgressBar } from "../components/ui";
 import CoachClientDetail from "./CoachClientDetail";
 import { MEASURE_BLUE, CLIENT_DARK_SURFACE, CLIENT_DARK_SURFACE_2, CLIENT_DARK_BORDER, OVER_RED } from "../theme";
@@ -753,8 +753,8 @@ export default function CoachClients({ showToast, search, setSearch, openClientI
                   >
                     <RotateCcw size={12} /> Restore
                   </button>
-                  <button type="button" onClick={() => setConfirmDeleteNowId(c.id)} className="h-8 px-3 rounded-lg text-xs font-semibold text-red-300">
-                    Delete now
+                  <button type="button" onClick={() => setConfirmDeleteNowId(c.id)} className="h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5" style={{ color: OVER_RED, backgroundColor: "rgba(239,68,68,0.1)" }} data-testid="delete-now">
+                    <Trash2 size={12} /> Delete
                   </button>
                 </div>
               );
@@ -805,7 +805,8 @@ export default function CoachClients({ showToast, search, setSearch, openClientI
         </DangerButton>
       </BottomSheet>
 
-      {/* #315: Delete now needs the full name typed; the server checks it too. */}
+      {/* #315/#344: Delete now (archived clients only) is confirmed by typing
+          DELETE — simple, but never a tap alone; the server checks it too. */}
       <BottomSheet
         open={!!confirmDeleteNowId}
         onClose={() => {
@@ -817,22 +818,23 @@ export default function CoachClients({ showToast, search, setSearch, openClientI
         <p className="text-black/50 text-sm mb-4">
           Deletes {deleteNowTarget?.name || "this client"}, their login and every record now. This can't be undone.
         </p>
-        <Field label={`Type their full name (${deleteNowTarget?.name || ""}) to confirm`}>
+        <Field label={`Type ${DELETE_WORD} to confirm`}>
           <TextInput
             value={deleteNowText}
             onChange={(e) => setDeleteNowText(e.target.value)}
-            placeholder="Full name"
+            placeholder={DELETE_WORD}
             autoComplete="off"
             autoCorrect="off"
-            autoCapitalize="off"
+            autoCapitalize="characters"
             spellCheck={false}
+            data-testid="delete-now-input"
           />
         </Field>
         <DangerButton
           className="w-full mt-3 !text-red-600 disabled:opacity-40 disabled:cursor-not-allowed"
-          disabled={!deleteNowTarget || !nameConfirmed(deleteNowText, deleteNowTarget.name) || deleteNowBusy}
+          disabled={!deleteNowTarget || !deleteConfirmed(deleteNowText, deleteNowTarget.name) || deleteNowBusy}
           onClick={async () => {
-            if (!deleteNowTarget || !nameConfirmed(deleteNowText, deleteNowTarget.name)) return;
+            if (!deleteNowTarget || !deleteConfirmed(deleteNowText, deleteNowTarget.name)) return;
             const name = deleteNowTarget.name;
             setDeleteNowBusy(true);
             try {
