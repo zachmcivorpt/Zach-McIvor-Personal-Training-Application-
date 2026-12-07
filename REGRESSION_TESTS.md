@@ -4273,6 +4273,12 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Fix** (Light only — every dark value is untouched): `index.css` `#342` block. Inline dark card fills become see-through white frosted glass (`--cg-card-bg`, `--cg-card-shadow`, `blur(24px) saturate(180%)`), nested fills a lighter glass (`--cg-inset-bg`); inline borders become `--cg-line: transparent` (no hairlines or boxes, the glass's own lit rim remains); soft corners (22px cards, 14 / 10px controls); `GLASS` / HUD tokens use the same glass; outline pills and letter avatars are soft glass. Hooks: `cg-program-card` / `cg-program-mark` (Library cards white glass, APEX mark in soft ink), `cg-feed` (Recent activity, Needs attention, Training / Nutrition command centre lists = one glass card each, rows separated by space), `cg-beam` (header beam hidden in Light).
 - **Regression tests**: `src/coach/coachGlass342.test.js` (Light: no grey hairline mapping, card glass, soft corners and the hooks; dark: sharp edges and its border rule unchanged). Without the fix all 4 fail (checked by stashing the change). `coachLight338`, `coachNotesWide338`, `coachNotesRotate339` still pass; full suite 1781 passed. Screenshots (phone 390 + iPad 1180, Light and Dark) checked in a browser: dark identical to before.
 
+### 343. Coach Light mode shows the same APEX logo as dark (owner, 2026-12-07)
+
+- **Problem**: in the coach console's Light mode the top bar / sidebar asked `Logo` for the black tone, which picks the coach's separate light-background upload — an "M" mark, not the APEX mark dark mode shows.
+- **Fix**: `CoachShell` always asks for the dark-mode logo (`tone="white"`) and, in Light, draws it in ink with `COACH_LIGHT_LOGO` (`invert(1) hue-rotate(180deg)`). Dark is unchanged.
+- **Regression tests**: `src/coach/coachLogo343.test.js` (both bars use the dark logo, inverted in Light, never `tone={light ? "black" …}`). Fails without the fix (checked by stashing `CoachShell.jsx`); `coachLight338` still passes. Checked in a browser: Light shows the APEX mark.
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical
