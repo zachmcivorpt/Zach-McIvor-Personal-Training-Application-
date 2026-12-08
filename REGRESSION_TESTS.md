@@ -4326,6 +4326,13 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Browser proof**: a page built with the real guard and the real `videoCompress.js`, served, then the compressor's file removed (a new release) and a 9.5MB clip picked in Chromium: before the fix the page reloaded (2 loads, upload gone); after, 1 load and the clip goes through. With the file present, unchanged.
 - **Note**: web-only — reaches phones on their next open (the first open after this may still be on the older copy).
 
+### 351. Picking a video put back as it was before 2026-12-08 (owner, 2026-12-08)
+
+- **Problem**: after #350 one video sent, then the next went to a white page again. The owner asked for it to go back to how it was before the day's changes.
+- **Change**: #349 removed — the page's repaint nudge on every file pick (`src/lib/repaintAfterPicker.js`, set up in `main.jsx`, which put a `transform` on `<html>` while the picker closed) and the native `ViewController.dismiss` override. `ViewController.swift` and `main.jsx` are byte-for-byte the 2026-12-07 versions (e4a6d5c); `uploadMessageVideo` / `videoCompress.js` behave as then. Kept: #345's "on our side" wording (only when cloud storage refuses) and #350 (only when a code file is missing — otherwise identical; without it every release turns a video pick into a reload).
+- **Note**: #346/#347 were each tested on the phone straight after deploying, so the phone was still on its older saved copy — where every pick reloaded (#350). They were never really tested.
+- **Regression tests**: `repaintAfterPicker349.test.js` removed with its code; `videoStaleReload350`, `storageRefused345`, `videoUploadCompression`, `videoFastStart`, `staleCopyGuard`, `afterPurchaseWhiteScreen` pass; full suite 1791 passed, build clean. The native revert triggers a Codemagic build.
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical
