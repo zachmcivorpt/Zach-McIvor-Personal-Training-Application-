@@ -1043,6 +1043,31 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
         }
     }
 
+    // #349 (owner, 2026-12-08): picking a video turned the page white right
+    // after the photo library's "preparing" circle. The picker is a sheet the
+    // web view presents from here for a file input, and like Apple's sheets
+    // (#166) it can leave WebKit's drawing frozen — the page is all there but
+    // undrawn, white in light mode. When any sheet presented from this screen
+    // closes, wake WebKit (now, 0.5 s and 1.5 s later). Only a wake, never a
+    // reload or a new web view: an upload may be running on the page.
+    override func dismiss(animated flag: Bool, completion: (() -> Void)? = nil) {
+        super.dismiss(animated: flag) { [weak self] in
+            completion?()
+            self?.wakeAfterSheet()
+        }
+    }
+
+    private func wakeAfterSheet() {
+        guard purchaseCover == nil, !purchaseSheetOpen else { return }
+        wakeWebKit()
+        for delay in [0.5, 1.5] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self = self, self.purchaseCover == nil, !self.purchaseSheetOpen else { return }
+                self.wakeWebKit()
+            }
+        }
+    }
+
     // Makes WebKit draw the page again after Apple's sheet (#166, #173).
     //  1. "The app came to the front" for the web view's window scene — the
     //     signal WebKit (ApplicationStateTracker) unfreezes a page on. ONLY
