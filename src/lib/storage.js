@@ -7,6 +7,7 @@ import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from "firebas
 import { storage, auth, db as firestore } from "./firebase";
 import { doc, setDoc, collection } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
+import { inIosApp } from "../solo/appShell";
 import { maybeCompressVideo, ensureFastStart } from "./videoCompress";
 import { compressImageFile } from "./image";
 
@@ -184,8 +185,16 @@ export async function uploadMessageVideo(clientId, file, onProgress) {
       localStorage.removeItem(UPLOAD_CRUMB_KEY);
     } catch {}
   };
-  crumb("compress");
-  let upload = await maybeCompressVideo(file, onProgress);
+  // #347 (owner, 2026-12-08: "after the little circle is done, it's a white
+  // page"): in the iPhone app, iOS has ALREADY prepared the clip (that
+  // circle is iOS converting it), and re-encoding it again in the page
+  // keeps the page too busy to answer the app's "are you still drawn?"
+  // check — the app then swapped in a fresh, white web view mid-upload.
+  // So the iPhone app sends iOS's file as it is; only a clip still over
+  // the upload limit is shrunk here.
+  const skipCompress = inIosApp() && file.size <= MAX_VIDEO_BYTES;
+  crumb(skipCompress ? "send-as-is" : "compress");
+  let upload = skipCompress ? file : await maybeCompressVideo(file, onProgress);
   const compressed = upload !== file;
   // Not re-encoded: put the index at the front so it plays straight away
   // instead of after a full download (#129). Small clips only (#346).
