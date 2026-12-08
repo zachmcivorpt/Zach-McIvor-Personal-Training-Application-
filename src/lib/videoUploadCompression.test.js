@@ -111,6 +111,7 @@ describe("uploadMessageVideo size limit", () => {
         return out;
       },
       ensureFastStart: async (file) => file, // #129: re-packaging only, size unchanged
+      iosPreparesVideos: () => false, // #352: a browser, not an iPhone
     }));
     const put = vi.fn();
     vi.doMock("firebase/storage", () => ({
