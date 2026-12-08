@@ -4292,6 +4292,12 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Regression tests**: `src/lib/storageRefused345.test.js` (never "Storage is full"; the coach is told once, not per retry; other errors unchanged and silent). All 3 fail without the fix (checked by stashing `storage.js`).
 - **Owner action**: re-link billing (Blaze) for zach-mcivor-pt-app; uploads and the functions deploy (#344's server side) work again once it's back.
 
+### 346. Uploading a video turned the iPhone app into a white page (owner, 2026-12-08)
+
+- **Problem**: right after uploads came back (#345), the owner picked a video to send and the app went to a white page. In a browser the same flow shows no page error (checked with a real 20 s 1080p clip in coach Messages: compression ran, the upload step was reached, no crash), so the web code isn't throwing — iOS ended the page. The likeliest cause is memory: `ensureFastStart` (#129) re-packaged any clip up to 250MB ENTIRELY in memory (the file plus the copy being built), well past what the iPhone's web view survives. Nothing was recorded when it happened.
+- **Fix**: `FASTSTART_MAX_BYTES` 250MB → 40MB (`src/lib/videoCompress.js`; bigger un-compressed clips upload as they are and still play, after downloading). `uploadMessageVideo` keeps a breadcrumb on the phone (`apexVideoUploadInProgress`: step compress / fast-start / upload, size, type), cleared when the upload ends; if the page dies mid-way, the next open sends one Client-Side Error to the coach naming the step and size (`reportCrashedUpload`), so a repeat is diagnosed, not guessed.
+- **Regression tests**: `src/lib/videoUploadCrash346.test.js` (a 120MB clip isn't even read by fast start; the breadcrumb is set during the upload and cleared after; a left-over breadcrumb is reported once). All 3 fail without the fix (checked by stashing it). `videoUploadCompression`, `videoFastStart`, `storageRefused345` still pass. A real phone test is still needed: send a long iPhone clip from the coach console and from the client app.
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical
