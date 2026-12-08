@@ -16,6 +16,7 @@ const TARGET_MAX_DIM = 960;
 const TARGET_BITRATE = 2_000_000; // ~2 Mbps — plenty for reviewing exercise form
 
 import { loadMediabunny } from "./optionalImport";
+import { fastStartByReference } from "./mp4FastStart";
 
 function pickMimeType() {
   if (typeof MediaRecorder === "undefined") return null;
@@ -234,20 +235,24 @@ const FASTSTART_MAX_BYTES = 250 * 1024 * 1024;
 export async function ensureFastStart(file) {
   if (!/^video\/(mp4|quicktime)$/.test(file?.type || "") || file.size > FASTSTART_MAX_BYTES) return file;
   if (!(await moovAfterData(file))) return file;
-  let input;
+  // #352: moves only the index, by reference — never the clip in memory.
+  return (await fastStartByReference(file)) || file;
+}
+
+// #352: on an iPhone / iPad, iOS has already converted and compressed a clip
+// picked from the library (the "preparing" circle) — the same file apps like
+// Trainerize send. Re-encoding it again in the page held the clip in memory
+// and the web view went white on the second upload, so iOS clips are sent as
+// iOS prepared them.
+export function iosPreparesVideos(win = typeof window !== "undefined" ? window : null) {
   try {
-    const mb = await loadMediabunny();
-    input = new mb.Input({ source: new mb.BlobSource(file), formats: mb.ALL_FORMATS });
-    const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: "in-memory" }), target: new mb.BufferTarget() });
-    // No video/audio options: tracks are copied as they are, not re-encoded.
-    const conversion = await mb.Conversion.init({ input, output });
-    if (!conversion.isValid || conversion.discardedTracks.length) return file;
-    await conversion.execute();
-    const name = file.name.replace(/\.[^.]+$/, "") + ".mp4";
-    return new File([output.target.buffer], name, { type: "video/mp4" });
+    if (!win) return false;
+    if (win.webkit?.messageHandlers?.apexTheme) return true; // the APEX iPhone app
+    const nav = win.navigator || {};
+    const ua = nav.userAgent || "";
+    if (/iPhone|iPad|iPod/.test(ua)) return true;
+    return /Macintosh/.test(ua) && (nav.maxTouchPoints || 0) > 1; // iPadOS Safari
   } catch {
-    return file;
-  } finally {
-    input?.dispose?.();
+    return false;
   }
 }

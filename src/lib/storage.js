@@ -6,7 +6,7 @@
 import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from "firebase/storage";
 import { storage, auth, db as firestore } from "./firebase";
 import { doc, setDoc, collection } from "firebase/firestore";
-import { maybeCompressVideo, ensureFastStart } from "./videoCompress";
+import { maybeCompressVideo, ensureFastStart, iosPreparesVideos } from "./videoCompress";
 import { compressImageFile } from "./image";
 
 const MAX_VIDEO_BYTES = 200 * 1024 * 1024; // 200MB uploaded — a compressed 2-minute clip is ~30MB
@@ -138,7 +138,11 @@ export async function uploadMessageVideo(clientId, file, onProgress) {
   // compression isn't applicable or fails for any reason. The size limit
   // applies to what's uploaded, so a long clip that compresses under it
   // (a 2-minute iPhone clip is often 300MB+ before) still goes.
-  let upload = await maybeCompressVideo(file, onProgress);
+  // #352: an iPhone / iPad clip is sent as iOS prepared it (already
+  // compressed by the photo library) — no second re-encode in the page.
+  // Only one still over the upload limit is shrunk, as before.
+  const sendAsPrepared = iosPreparesVideos() && file.size <= MAX_VIDEO_BYTES;
+  let upload = sendAsPrepared ? file : await maybeCompressVideo(file, onProgress);
   const compressed = upload !== file;
   // Not re-encoded: put the index at the front so it plays straight away
   // instead of after a full download (#129).

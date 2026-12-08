@@ -1043,10 +1043,10 @@ any Train Solo work from now on:
 
 - **Loads in the middle of an action never reload the app** (#350, the real cause of the white page after picking a video): the iPhone app runs a saved copy whose code files vanish with each release, and index.html's stale-copy guard reloads on a missing file. Anything loaded on demand during an action (the video compressor, `loadMediabunny`) goes through `optionalImport` (`src/lib/optionalImport.js`), which the guard skips; the caller carries on without it (a video is sent as it is). Lazy SCREENS still reload. Keep `videoStaleReload350.test.js` passing.
 - **No repaint nudge / native picker override** (#351, owner: "fix it to how it was before today's issues"): #349's page nudge on every file pick (`repaintAfterPicker.js`) and `ViewController.dismiss` override were removed; `ViewController.swift` and `main.jsx` match 2026-12-07 (e4a6d5c). Don't bring them back without the owner's go-ahead and a real iPhone test.
-- **Video upload is as it was before #346/#347** (#348, owner: "back to how video upload was before"): #346 (40MB fast-start cap, crash breadcrumb) and #347 (iPhone app sends the clip without compressing) were reverted after the white page still showed; `uploadMessageVideo` / `videoCompress.js` match the #345 commit. Don't change the video upload path again without the owner's go-ahead and a test on a real iPhone.
+- **iPhone video uploads are quick and low-memory** (#352, owner: "quick smooth uploads … same process as Trainerize"; replaces #348's "as before #346/#347"): on iOS (`iosPreparesVideos`) a library clip is sent as iOS prepared it — never re-encoded again in the page (only one still over 200MB is shrunk). Fast start moves only the index, by reference (`fastStartByReference`, `src/lib/mp4FastStart.js`: reads headers + moov, patches `stco`/`co64`, new File from slices) — never re-package or hold a whole clip in memory (that ran the web view out of memory on the second upload: white page). Keep `mp4FastStart352.test.js` passing.
 - `uploadMessageVideo` must leave every clip "fast start" (index before the
   video data): compressed clips via `fastStart: "in-memory"`, others via
-  `ensureFastStart`. Keep the immutable `cacheControl` on video uploads and
+  `ensureFastStart` (by reference, #352). Keep the immutable `cacheControl` on video uploads and
   `preload="metadata"` on chat `<video>` players.
 
 ## Exercise muscles (#149)

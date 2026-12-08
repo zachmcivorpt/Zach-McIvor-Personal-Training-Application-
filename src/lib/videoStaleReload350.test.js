@@ -98,8 +98,8 @@ describe("video upload when the compressor can't load (#350)", () => {
     created.mockRestore();
   });
 
-  it("fast start keeps the original too", async () => {
-    // mdat before moov, so fast start would try to load the tools
+  it("fast start never needs the compressor (#352: moves the index by reference)", async () => {
+    // mdat before moov
     const box = (type, len) => {
       const b = new Uint8Array(len);
       new DataView(b.buffer).setUint32(0, len);
@@ -107,7 +107,9 @@ describe("video upload when the compressor can't load (#350)", () => {
       return b;
     };
     const file = new File([box("ftyp", 16), box("mdat", 32), box("moov", 16)], "a.mp4", { type: "video/mp4" });
-    expect(await ensureFastStart(file)).toBe(file);
-    expect(loader.calls).toBe(1);
+    const out = await ensureFastStart(file);
+    expect(out.size).toBe(file.size);
+    expect(out.type).toBe("video/mp4");
+    expect(loader.calls).toBe(0);
   });
 });
