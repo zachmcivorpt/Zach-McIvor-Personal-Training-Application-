@@ -549,8 +549,11 @@ async function purgeClientData(uid) {
     // messages are fully removed. Best-effort, same as the rest of this
     // flow — a Storage cleanup failure shouldn't block the account
     // itself from being deleted.
+    // #354: voice notes (messageAudio) and the coach's video feedback
+    // (coachVideoFeedback) are this client's files too — they were missed
+    // and stayed behind after a delete.
     await Promise.all(
-      ["messageImages", "messageVideos", "messageDocs"].map((prefix) =>
+      ["messageImages", "messageVideos", "messageDocs", "messageAudio", "coachVideoFeedback"].map((prefix) =>
         storageBucket.deleteFiles({ prefix: `${prefix}/${uid}/` }).catch(() => {})
       )
     );

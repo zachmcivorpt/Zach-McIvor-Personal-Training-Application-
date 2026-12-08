@@ -44,6 +44,7 @@ import { pickBestFoodForBarcode } from "./barcodeLookup";
 // static import from foodDatabase.js itself would defeat that.
 import { sanitizeFoodUnits } from "./foodUnits";
 import { savedOrQueued, SAVED, localFirst } from "./offlineWrite";
+import { optionalImport } from "./optionalImport";
 
 // Collections whose live listener has had at least one answer from the
 // server this session (not just the phone's cache). setNutritionForDate
@@ -106,6 +107,8 @@ function friendlyAuthError(err) {
 // lets create-actions return the new record synchronously (matching how
 // this app's ~40 call sites already use them) while the actual write
 // happens in the background.
+let uploadsLoaded = null;
+
 function newDocId(name) {
   return doc(collection(firestore, name)).id;
 }
@@ -1880,11 +1883,15 @@ export function AppProvider({ children }) {
 
       // `extra` carries optional links, e.g. a coach's reply to a client's
       // form-check video: { replyTo: { messageId, exerciseId, exerciseName } }.
+      // #354: the upload manager passes a fixed `id` and `date` in `extra`
+      // (`up_<jobId>`), so a message re-sent after a crash or reload
+      // rewrites the same document — never a second copy of a video.
       sendMessage(clientId, from, text, attachment, extra) {
         const trimmed = (text || "").trim();
         if (!trimmed && !attachment) return;
-        const id = newDocId("messages");
-        const msg = { id, clientId, from, text: trimmed, date: Date.now(), ...(attachment ? { attachment } : {}), ...(extra || {}) };
+        const { id: fixedId, date: fixedDate, ...rest } = extra || {};
+        const id = fixedId || newDocId("messages");
+        const msg = { id, clientId, from, text: trimmed, date: fixedDate || Date.now(), ...(attachment ? { attachment } : {}), ...rest };
         setDoc(doc(firestore, "messages", id), msg)
           .then(() => pushNotify("message", { id }))
           .catch(console.error);
@@ -2937,6 +2944,33 @@ export function AppProvider({ children }) {
     };
     return a;
   }, [db, raw, hasCoach]);
+
+  // #354: unfinished chat uploads belong to the signed-in account; they're
+  // restored (and finished ones sent) at sign-in, stopped at sign-out.
+  // Loaded only once someone is signed in, never on the launch path.
+  const uploadUid = authUser?.uid || null;
+  const sendMessageForUploads = actions.sendMessage;
+  useEffect(() => {
+    let cancelled = false;
+    if (!uploadUid) {
+      if (uploadsLoaded) uploadsLoaded.then((m) => m.chatUploads.attach({ uid: null })).catch(() => {});
+      return;
+    }
+    const t = setTimeout(() => {
+      uploadsLoaded = uploadsLoaded || optionalImport(() => import("./uploads/chatUploads"));
+      uploadsLoaded
+        .then((m) => {
+          if (!cancelled) m.chatUploads.attach({ uid: uploadUid, send: sendMessageForUploads });
+        })
+        .catch(() => {
+          uploadsLoaded = null;
+        });
+    }, 1500);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [uploadUid, sendMessageForUploads]);
 
   const value = {
     db,

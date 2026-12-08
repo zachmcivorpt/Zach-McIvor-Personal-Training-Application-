@@ -72,7 +72,8 @@ import {
   ListChecks,
 } from "lucide-react";
 import { enablePush, disablePush, pushSupported, isNativeApp } from "../lib/push";
-import { uploadMessageVideo, uploadMessagePdf, uploadMessageImage, uploadMessageAudio } from "../lib/storage";
+import { chatUploads, useThreadUploads, useAllUploads } from "../lib/uploads/chatUploads";
+import UploadQueue, { uploadStatusLine } from "../components/UploadQueue";
 import {
   LineChart,
   Line,
@@ -2449,7 +2450,7 @@ export function ExerciseDetailSheet({ exercise, logsForClient, onClose }) {
 // onFormCheck: film or pick a video of a set for the coach (formCheck.js);
 // formCheckStatus is that upload's progress/result; formFeedback is the
 // coach's latest reply about this exercise.
-function ExerciseBlock({ exMeta, exercise, rows, previousSets, onChangeField, onBlurKg, onAddSet, note, noteOpen, onToggleNote, onNoteChange, onNoteSave, swapInfo, onSwap, onStartRest, onOpenDetail, onFormCheck, formCheckStatus, formFeedback }) {
+function ExerciseBlock({ exMeta, exercise, rows, previousSets, onChangeField, onBlurKg, onAddSet, note, noteOpen, onToggleNote, onNoteChange, onNoteSave, swapInfo, onSwap, onStartRest, onOpenDetail, onFormCheck, formCheckStatus, onRetryFormCheck, formFeedback }) {
   const dark = useClientDark();
   // Warm-up exercises are collapsed by default — a session can have a dozen
   // of them and they rarely need more than a glance, so only the name/set
@@ -2598,7 +2599,21 @@ function ExerciseBlock({ exMeta, exercise, rows, previousSets, onChangeField, on
           Form check sent to your coach.
         </p>
       )}
-      {formCheckStatus?.state === "error" && <p className="mt-2 text-[11px] text-red-500">{formCheckStatus.message}</p>}
+      {formCheckStatus?.state === "uploading" && formCheckStatus.line && (
+        <p className={`mt-2 text-[11px] ${dark ? "text-white/50" : "text-black/50"}`} data-testid="form-check-progress">
+          Form check · {formCheckStatus.line}
+        </p>
+      )}
+      {formCheckStatus?.state === "error" && (
+        <p className="mt-2 text-[11px] text-red-500">
+          {formCheckStatus.message}{" "}
+          {onRetryFormCheck && (
+            <button type="button" className="font-semibold underline" onClick={() => onRetryFormCheck(formCheckStatus.jobId, formCheckStatus.permanent)}>
+              {formCheckStatus.permanent ? "Dismiss" : "Retry"}
+            </button>
+          )}
+        </p>
+      )}
 
       {expanded && formFeedback && (
         <div className={dark ? "mt-3 bg-white/[0.03] border border-white/10 rounded-xl px-3.5 py-2.5" : "mt-3 bg-black/[0.03] border border-black/10 rounded-xl px-3.5 py-2.5"}>
@@ -3112,27 +3127,53 @@ export function WorkoutSession({
   // each exercise's upload status ({ state: uploading|sent|error }).
   const formCheckInputRef = useRef(null);
   const formCheckTargetRef = useRef(null);
-  const [formCheckStatus, setFormCheckStatus] = useState({});
+  // #354: the upload runs in the upload manager, so it keeps going (and
+  // resumes after a reload) whatever this screen does; each exercise shows
+  // its latest form-check job's status.
+  const allUploads = useAllUploads();
+  // "Sent" only for videos sent from this workout screen (as before): a
+  // finished job from an earlier workout never shows here.
+  const [formChecksSince] = useState(() => Date.now());
+  const formCheckStatus = useMemo(() => {
+    const out = {};
+    for (const j of allUploads) {
+      const exId = j.meta?.formCheckExerciseId;
+      if (!exId || j.clientId !== clientId) continue;
+      if (j.status === "done" && j.createdAt < formChecksSince) continue;
+      const state = j.status === "done" ? "sent" : j.status === "failed" ? "error" : "uploading";
+      out[exId] = {
+        state,
+        pct: j.size ? j.bytesSent / j.size : 0,
+        message: j.status === "failed" ? j.error || "Couldn't send that video — please try again." : null,
+        line: uploadStatusLine(j),
+        jobId: j.id,
+        permanent: !!j.permanent,
+      };
+    }
+    return out;
+  }, [allUploads, clientId, formChecksSince]);
 
   function startFormCheck(exMeta, exerciseName, rows) {
     formCheckTargetRef.current = { exerciseId: exMeta.exerciseId, exerciseName, ...formCheckSet(rows) };
     formCheckInputRef.current?.click();
   }
 
-  async function handleFormCheckFile(e) {
+  function handleFormCheckFile(e) {
     const file = e.target.files?.[0];
     e.target.value = "";
     const target = formCheckTargetRef.current;
     if (!file || !target) return;
-    const id = target.exerciseId;
-    setFormCheckStatus((s) => ({ ...s, [id]: { state: "uploading", pct: 0 } }));
-    try {
-      const attachment = await uploadMessageVideo(clientId, file, (pct) => setFormCheckStatus((s) => ({ ...s, [id]: { state: "uploading", pct } })));
-      onSendFormCheck?.(formCheckMessageText(target), { ...attachment, formCheck: target });
-      setFormCheckStatus((s) => ({ ...s, [id]: { state: "sent" } }));
-    } catch (err) {
-      setFormCheckStatus((s) => ({ ...s, [id]: { state: "error", message: err.message || "Couldn't send that video — please try again." } }));
-    }
+    // View as Client never sends as the client (as before).
+    if (!onSendFormCheck) return;
+    chatUploads.enqueue({
+      kind: "video",
+      clientId,
+      from: "client",
+      file,
+      text: formCheckMessageText(target),
+      attachmentExtra: { formCheck: target },
+      meta: { formCheckExerciseId: target.exerciseId },
+    });
   }
   const [swapFor, setSwapFor] = useState(null); // the original exMeta currently being swapped
   const [addExerciseOpen, setAddExerciseOpen] = useState(false);
@@ -3578,6 +3619,7 @@ export function WorkoutSession({
                       onOpenDetail={(ex) => setDetailExercise(ex)}
                       onFormCheck={onSendFormCheck && nativeMicAllowed() ? (rows) => startFormCheck(exMeta, exercise.name, rows) : undefined}
                       formCheckStatus={formCheckStatus[exMeta.exerciseId]}
+                      onRetryFormCheck={(jobId, permanent) => (permanent ? chatUploads.cancel(jobId) : chatUploads.retry(jobId))}
                       formFeedback={latestFormFeedback(thread, exMeta.exerciseId)}
                     />
                   );
@@ -8318,25 +8360,22 @@ export function MessagesSheet({ open, onClose, user, thread, onSend, coachName }
   const dark = useClientDark();
   const { reactToMessage } = useApp();
   const [input, setInput] = useState("");
-  const [uploadPct, setUploadPct] = useState(null);
   const [uploadError, setUploadError] = useState("");
+  // #354: attachments go through the upload manager (keeps going if the
+  // chat is closed, resumes after a reload, several at once).
+  const uploads = useThreadUploads(user.id, "client");
   // Voice notes: the mic takes the Send button's place while the box is empty.
   const recorder = useVoiceRecorder();
   const canRecord = voiceNotesSupported();
 
+  function queue(kind, file, opts = {}) {
+    setUploadError("");
+    chatUploads.enqueue({ kind, clientId: user.id, from: "client", file, ...opts });
+  }
   async function sendVoiceNote() {
     const recording = await recorder.stop();
     if (!recording) return;
-    setUploadError("");
-    setUploadPct(0);
-    try {
-      const attachment = await uploadMessageAudio(user.id, recording.blob, recording.durationSec, setUploadPct);
-      onSend("", attachment);
-    } catch (err) {
-      setUploadError(err.message);
-    } finally {
-      setUploadPct(null);
-    }
+    queue("audio", recording.blob, { durationSec: recording.durationSec });
   }
   const videoInputRef = useRef(null);
   const pdfInputRef = useRef(null);
@@ -8349,7 +8388,7 @@ export function MessagesSheet({ open, onClose, user, thread, onSend, coachName }
   const listRef = useRef(null);
   const pageRef = useRef(null);
   const pullRef = useRef(null);
-  const stickToBottom = useStickToBottom(listRef, [open, thread.length]);
+  const stickToBottom = useStickToBottom(listRef, [open, thread.length, uploads.length]);
   const viewport = useVisibleViewport();
   // Opening the chat always starts at the newest message.
   useEffect(() => {
@@ -8367,53 +8406,15 @@ export function MessagesSheet({ open, onClose, user, thread, onSend, coachName }
     stickToBottom();
   }
 
-  async function handleVideoFile(e) {
-    const file = e.target.files?.[0];
+  const pickFile = (kind) => (e) => {
+    const files = [...(e.target.files || [])];
     e.target.value = "";
-    if (!file) return;
-    setUploadError("");
-    setUploadPct(0);
-    try {
-      const attachment = await uploadMessageVideo(user.id, file, setUploadPct);
-      onSend("", attachment);
-    } catch (err) {
-      setUploadError(err.message);
-    } finally {
-      setUploadPct(null);
-    }
-  }
-
-  async function handlePdfFile(e) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    setUploadError("");
-    setUploadPct(0);
-    try {
-      const attachment = await uploadMessagePdf(user.id, file, setUploadPct);
-      onSend("", attachment);
-    } catch (err) {
-      setUploadError(err.message);
-    } finally {
-      setUploadPct(null);
-    }
-  }
-
-  async function handleImageFile(e) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    setUploadError("");
-    setUploadPct(0);
-    try {
-      const attachment = await uploadMessageImage(user.id, file, setUploadPct);
-      onSend("", attachment);
-    } catch (err) {
-      setUploadError(err.message);
-    } finally {
-      setUploadPct(null);
-    }
-  }
+    files.forEach((file) => queue(kind, file));
+    stickToBottom();
+  };
+  const handleVideoFile = pickFile("video");
+  const handlePdfFile = pickFile("pdf");
+  const handleImageFile = pickFile("image");
 
   if (!open) return null;
   const pageBg = dark ? CLIENT_DARK_BG : "#FFFFFF";
@@ -8541,6 +8542,7 @@ export function MessagesSheet({ open, onClose, user, thread, onSend, coachName }
             </ChatBubble>
           );
         })}
+        <UploadQueue manager={chatUploads} jobs={uploads} dark={dark} />
         <div ref={endRef} />
       </div>
       <div
@@ -8565,9 +8567,9 @@ export function MessagesSheet({ open, onClose, user, thread, onSend, coachName }
             </button>
           </div>
         )}
-        <input ref={videoInputRef} type="file" accept="video/*" onChange={handleVideoFile} className="hidden" />
+        <input ref={videoInputRef} type="file" accept="video/*" multiple onChange={handleVideoFile} className="hidden" />
         <input ref={pdfInputRef} type="file" accept="application/pdf" onChange={handlePdfFile} className="hidden" />
-        <input ref={imageInputRef} type="file" accept="image/*" onChange={handleImageFile} className="hidden" />
+        <input ref={imageInputRef} type="file" accept="image/*" multiple onChange={handleImageFile} className="hidden" />
         {recorder.state === "recording" ? (
           <VoiceRecordingBar seconds={recorder.seconds} onCancel={recorder.cancel} onSend={sendVoiceNote} dark={dark} />
         ) : (
@@ -8577,7 +8579,6 @@ export function MessagesSheet({ open, onClose, user, thread, onSend, coachName }
             onChange={setInput}
             onSend={send}
             placeholder="Message your coach..."
-            uploadPct={uploadPct}
             onPickPhoto={() => imageInputRef.current?.click()}
             onPickVideo={() => videoInputRef.current?.click()}
             videoLabel="Form check"
