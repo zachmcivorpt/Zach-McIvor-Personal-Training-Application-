@@ -4,7 +4,8 @@
 // form-check video or a real client-facing PDF is routinely too big for
 // Firestore's 1MB-per-document limit).
 import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from "firebase/storage";
-import { storage } from "./firebase";
+import { storage, auth, db as firestore } from "./firebase";
+import { doc, setDoc, collection } from "firebase/firestore";
 import { maybeCompressVideo, ensureFastStart } from "./videoCompress";
 import { compressImageFile } from "./image";
 
@@ -25,7 +26,36 @@ const DESIGN_CACHE = { cacheControl: "public, max-age=31536000, immutable" };
 // it — both almost always mean Storage itself was never turned on for this
 // project, or STORAGE_RULES.txt was never published. Translate them into
 // something actionable instead of the raw SDK message.
-function friendlyStorageError(err, kind) {
+// #345 (owner, 2026-12-08): "storage/quota-exceeded" is Firebase's cloud
+// storage refusing uploads for the whole APEX project (its billing / Blaze
+// plan lapsed) — never the client's phone, and nothing a client can fix.
+// The old "Storage is full — contact your coach." made clients think their
+// phone or account was full. Say plainly it's on our side, and tell the
+// coach straight away (Overview → Client-Side Errors), once per open.
+export const STORAGE_REFUSED_MESSAGE =
+  "Uploads aren't working on our side right now — it's not your phone. Your coach has been told; please try again later.";
+let storageRefusedReported = false;
+export function reportStorageRefused(kind, user = auth.currentUser) {
+  if (storageRefusedReported || !user?.uid) return;
+  storageRefusedReported = true;
+  try {
+    const id = doc(collection(firestore, "errorLogs")).id;
+    setDoc(doc(firestore, "errorLogs", id), {
+      id,
+      clientId: user.uid,
+      action: `${kind} upload`,
+      message: "APEX's cloud storage refused the upload (quota exceeded) — check the Firebase project's billing (Blaze plan).",
+      createdAt: Date.now(),
+    }).catch(() => {});
+  } catch {
+    // never let reporting get in the way of the error the person sees
+  }
+}
+export function _resetStorageRefusedForTest() {
+  storageRefusedReported = false;
+}
+
+export function friendlyStorageError(err, kind) {
   const code = err?.code || "";
   if (code === "storage/unknown") {
     return `${kind} upload isn't set up yet — Firebase Storage needs to be turned on for this project (see STORAGE_RULES.txt for the steps), then try again.`;
@@ -37,7 +67,8 @@ function friendlyStorageError(err, kind) {
     return "Upload canceled.";
   }
   if (code === "storage/quota-exceeded") {
-    return "Storage is full — contact your coach.";
+    reportStorageRefused(kind);
+    return STORAGE_REFUSED_MESSAGE;
   }
   return err?.message || "Upload failed — check your connection and try again.";
 }
