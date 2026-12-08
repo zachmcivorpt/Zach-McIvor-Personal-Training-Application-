@@ -1039,6 +1039,8 @@ any Train Solo work from now on:
 
 ## Chat videos (#129)
 
+- **Cloud storage refusing uploads is never "Storage is full"** (#345): `storage/quota-exceeded` means the APEX Firebase project (billing / Blaze plan) refused the upload, never the person's phone. Show `STORAGE_REFUSED_MESSAGE` ("on our side … not your phone") and tell the coach once per open via `reportStorageRefused` (errorLogs → Client-Side Errors). Firebase Storage and Cloud Functions both need the project on Blaze; keep billing linked. Keep `storageRefused345.test.js` passing.
+
 - `uploadMessageVideo` must leave every clip "fast start" (index before the
   video data): compressed clips via `fastStart: "in-memory"`, others via
   `ensureFastStart`. Keep the immutable `cacheControl` on video uploads and
