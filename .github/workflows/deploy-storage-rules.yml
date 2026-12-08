@@ -1,0 +1,44 @@
+name: Deploy Storage rules
+
+# #354: storage.rules ship the same way functions do — on main, when they
+# change. They're checked against the Storage + Firestore emulators first;
+# a failing check never deploys. Uses the same FIREBASE_SERVICE_ACCOUNT
+# secret as deploy-functions.yml.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "storage.rules"
+      - ".github/workflows/deploy-storage-rules.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check the rules in the emulators
+        run: >
+          npx firebase-tools emulators:exec --only firestore,storage --project demo-apex-rules-test
+          "npx vitest run src/lib/storageRules354.rules.test.js src/lib/storageRules219.rules.test.js"
+
+      - name: Write Firebase service account key
+        run: echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$RUNNER_TEMP/firebase-sa.json"
+
+      - name: Deploy storage rules
+        run: npx firebase-tools deploy --only storage --project zach-mcivor-pt-app --non-interactive
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-sa.json
