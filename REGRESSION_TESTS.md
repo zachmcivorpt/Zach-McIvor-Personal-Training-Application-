@@ -4318,6 +4318,14 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Regression tests**: `src/lib/repaintAfterPicker349.test.js` (a file pick nudges 3 repaints, other inputs don't; main.jsx sets it up; the Swift override calls super + completion and only `wakeWebKit`, never rebuild/reattach/reload, and is skipped during purchases). Fails without the fix (checked by removing it). `afterPurchaseWhiteScreen.test.jsx` still passes.
 - **Needs**: the native half reaches phones only in the next App Store build (Codemagic builds on this `ios/` change → TestFlight → App Review); the web nudge is live on the next open. Can't be reproduced off a real iPhone — test: light mode, coach Messages and the client app, pick a long video from the library.
 
+### 350. White page after picking a video: the app reloaded itself mid-upload (owner, 2026-12-08)
+
+- **Problem**: the real cause of #346–#349. Picking a video loads the compressor (`mediabunny`) on demand. The iPhone app opens the copy of the site saved on the phone, and a release changes its code files; the live site only serves the newest ones. With six releases on 2026-12-08 the phone's copy was nearly always older than the live site, so the compressor's file was gone, and index.html's stale-copy guard (#121) reloaded the whole page the moment the picker closed: a white page (Light), the upload lost. It never happened before because releases were rarer and the guard only mattered for screens.
+- **Fix**: `src/lib/optionalImport.js` — `optionalImport` / `loadMediabunny` mark an optional load (`window.__apexQuietLoads`) while it runs; the guard in index.html never reloads during one (a lazy screen's missing code still reloads, #121). `videoCompress.js`: if the compressor can't load, the clip is sent as it is (size limit unchanged), and fast start keeps the original.
+- **Regression tests**: `src/lib/videoStaleReload350.test.js` (no reload and not prevented during an optional load; screens still reload; `optionalImport` marks/unmarks and rejects on nothing loaded; compression and fast start return the original clip, no playback re-record). 3 of 5 fail without the fix (checked by stashing it). `staleCopyGuard`, `videoUploadCompression`, `videoFastStart` pass; full suite 1794 passed.
+- **Browser proof**: a page built with the real guard and the real `videoCompress.js`, served, then the compressor's file removed (a new release) and a 9.5MB clip picked in Chromium: before the fix the page reloaded (2 loads, upload gone); after, 1 load and the clip goes through. With the file present, unchanged.
+- **Note**: web-only — reaches phones on their next open (the first open after this may still be on the older copy).
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical

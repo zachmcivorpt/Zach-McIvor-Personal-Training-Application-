@@ -15,6 +15,8 @@ const SKIP_BELOW_BYTES = 8 * 1024 * 1024; // already quick to upload as it is
 const TARGET_MAX_DIM = 960;
 const TARGET_BITRATE = 2_000_000; // ~2 Mbps — plenty for reviewing exercise form
 
+import { loadMediabunny } from "./optionalImport";
+
 function pickMimeType() {
   if (typeof MediaRecorder === "undefined") return null;
   const candidates = ["video/mp4;codecs=h264", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
@@ -32,9 +34,17 @@ function pickMimeType() {
 // `undefined` when this device can't do it, so the playback path is tried.
 async function fastCompress(file, onProgress) {
   if (typeof window === "undefined" || typeof window.VideoEncoder === "undefined" || typeof window.VideoDecoder === "undefined") return undefined;
+  let mb;
+  try {
+    mb = await loadMediabunny();
+  } catch {
+    // #350: the compressor's file isn't there (a saved copy from an older
+    // release). Never reload the app under the person: send the clip as it
+    // is (the size limit still applies), not the slow playback path.
+    return file;
+  }
   let input;
   try {
-    const mb = await import("mediabunny");
     const mp4 = await mb.canEncodeVideo("avc", { width: TARGET_MAX_DIM, height: 540, bitrate: TARGET_BITRATE });
     const codec = mp4 ? "avc" : (await mb.canEncodeVideo("vp9", { width: TARGET_MAX_DIM, height: 540, bitrate: TARGET_BITRATE })) ? "vp9" : null;
     if (!codec) return undefined;
@@ -226,7 +236,7 @@ export async function ensureFastStart(file) {
   if (!(await moovAfterData(file))) return file;
   let input;
   try {
-    const mb = await import("mediabunny");
+    const mb = await loadMediabunny();
     input = new mb.Input({ source: new mb.BlobSource(file), formats: mb.ALL_FORMATS });
     const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: "in-memory" }), target: new mb.BufferTarget() });
     // No video/audio options: tracks are copied as they are, not re-encoded.
