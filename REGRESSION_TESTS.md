@@ -4305,6 +4305,12 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Regression tests**: `src/lib/videoUploadIosApp347.test.js` (in the app a 90MB clip uploads untouched; a 400MB one is still shrunk; browsers still compress). The in-app case fails without the fix (checked by stashing `storage.js`). #345/#346 tests still pass. Needs a real iPhone check: send a video from the photo library in the app, coach and client side.
 - **Live test (2026-12-08)**: a real 43MB 1080p clip uploaded to the live Firebase Storage from a page running the real `uploadMessageVideo`, with the CPU slowed 4× (phone-like) and the iPhone app's drawn-check (`pageDrawsFrame`: two animation frames, 1.5 s limit) run every 0.5 s throughout. iPhone-app mode: uploaded in 5.7 s, slowest answer 32 ms, 0 missed checks (no white page), breadcrumb cleared. Browser mode (still compresses): 71.5 s on the slowed CPU, slowest answer 92 ms, 0 missed. Throwaway @example.com login deleted afterwards (its two test clips stay in Storage: chat videos can't be deleted from an app).
 
+### 348. Video upload put back as it was before #346 / #347 (owner, 2026-12-08)
+
+- **Problem**: after #346 and #347 the owner still got a white page right after the iPhone photo library's circle finished, and asked for video upload to go back exactly as it was. The first white page happened BEFORE #346/#347 (straight after billing came back, #345), so neither change caused it — and neither fixed it.
+- **Change**: `src/lib/storage.js` and `src/lib/videoCompress.js` restored to the #345 commit (ce07a96): compression in the app again, fast start up to 250MB, no breadcrumb. #345's clearer "on our side" message stays (it only shows when cloud storage refuses an upload). `videoUploadCrash346.test.js` / `videoUploadIosApp347.test.js` removed with their code; the long-standing upload tests (`videoUploadCompression`, `videoFastStart`, `storageRefused345`) pass; full suite 1786 passed.
+- **Still open**: the white page itself. Leading suspicion: the photo picker, an iOS sheet, freezing WebKit's drawing the same way Apple's purchase sheets do (#166) — the native app only "wakes" WebKit after purchase sheets and on returning to the app, not after the photo picker; in light mode a frozen page shows white. To narrow it: try the same upload in dark mode (moon button) and from the client app; a native fix needs an App Store build.
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical
