@@ -6,8 +6,6 @@
 import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from "firebase/storage";
 import { storage, auth, db as firestore } from "./firebase";
 import { doc, setDoc, collection } from "firebase/firestore";
-import { onAuthStateChanged } from "firebase/auth";
-import { inIosApp } from "../solo/appShell";
 import { maybeCompressVideo, ensureFastStart } from "./videoCompress";
 import { compressImageFile } from "./image";
 
@@ -55,38 +53,6 @@ export function reportStorageRefused(kind, user = auth.currentUser) {
 }
 export function _resetStorageRefusedForTest() {
   storageRefusedReported = false;
-}
-
-// #346: a video upload that never finished because the page was ended
-// (iOS white page). Reported once on the next open, then cleared.
-export const UPLOAD_CRUMB_KEY = "apexVideoUploadInProgress";
-export function reportCrashedUpload(user = auth.currentUser) {
-  let crumb = null;
-  try {
-    crumb = JSON.parse(localStorage.getItem(UPLOAD_CRUMB_KEY) || "null");
-    localStorage.removeItem(UPLOAD_CRUMB_KEY);
-  } catch {}
-  if (!crumb || !user?.uid) return null;
-  try {
-    const id = doc(collection(firestore, "errorLogs")).id;
-    setDoc(doc(firestore, "errorLogs", id), {
-      id,
-      clientId: user.uid,
-      action: "Video upload",
-      message: `The app closed while sending a ${crumb.mb}MB video (step: ${crumb.step}, ${crumb.type || "unknown type"}).`,
-      createdAt: Date.now(),
-    }).catch(() => {});
-  } catch {}
-  return crumb;
-}
-if (typeof window !== "undefined") {
-  try {
-    const stop = onAuthStateChanged(auth, (u) => {
-      if (!u) return;
-      reportCrashedUpload(u);
-      stop?.();
-    });
-  } catch {}
 }
 
 export function friendlyStorageError(err, kind) {
@@ -172,41 +138,14 @@ export async function uploadMessageVideo(clientId, file, onProgress) {
   // compression isn't applicable or fails for any reason. The size limit
   // applies to what's uploaded, so a long clip that compresses under it
   // (a 2-minute iPhone clip is often 300MB+ before) still goes.
-  // #346: a breadcrumb on the phone while the video is prepared and sent —
-  // if iOS ends the page mid-way (a white page), the next open reports the
-  // step and size to the coach (reportCrashedUpload).
-  const crumb = (step) => {
-    try {
-      localStorage.setItem(UPLOAD_CRUMB_KEY, JSON.stringify({ step, mb: Math.round(file.size / 1048576), type: file.type, at: Date.now() }));
-    } catch {}
-  };
-  const clearCrumb = () => {
-    try {
-      localStorage.removeItem(UPLOAD_CRUMB_KEY);
-    } catch {}
-  };
-  // #347 (owner, 2026-12-08: "after the little circle is done, it's a white
-  // page"): in the iPhone app, iOS has ALREADY prepared the clip (that
-  // circle is iOS converting it), and re-encoding it again in the page
-  // keeps the page too busy to answer the app's "are you still drawn?"
-  // check — the app then swapped in a fresh, white web view mid-upload.
-  // So the iPhone app sends iOS's file as it is; only a clip still over
-  // the upload limit is shrunk here.
-  const skipCompress = inIosApp() && file.size <= MAX_VIDEO_BYTES;
-  crumb(skipCompress ? "send-as-is" : "compress");
-  let upload = skipCompress ? file : await maybeCompressVideo(file, onProgress);
+  let upload = await maybeCompressVideo(file, onProgress);
   const compressed = upload !== file;
   // Not re-encoded: put the index at the front so it plays straight away
-  // instead of after a full download (#129). Small clips only (#346).
-  if (!compressed) {
-    crumb("fast-start");
-    upload = await ensureFastStart(upload);
-  }
+  // instead of after a full download (#129).
+  if (!compressed) upload = await ensureFastStart(upload);
   if (upload.size > MAX_VIDEO_BYTES) {
-    clearCrumb();
     throw new Error(`That video is ${(upload.size / 1024 / 1024).toFixed(0)}MB — please keep it under ${MAX_VIDEO_BYTES / 1024 / 1024}MB.`);
   }
-  crumb("upload");
   return uploadToPath(
     `messageVideos/${clientId}/${Date.now()}_${upload.name}`,
     upload,
@@ -216,7 +155,7 @@ export async function uploadMessageVideo(clientId, file, onProgress) {
     // Each upload has its own path and never changes, so phones and
     // browsers may keep it: watching it again doesn't download it again.
     { contentType: upload.type || "video/mp4", cacheControl: "public, max-age=31536000, immutable" }
-  ).finally(clearCrumb);
+  );
 }
 
 // A recorded voice note (src/lib/voiceNote.js) — Safari records audio/mp4,

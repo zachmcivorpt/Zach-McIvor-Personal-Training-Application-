@@ -219,13 +219,7 @@ export async function moovAfterData(file) {
   return false;
 }
 
-// #346 (owner, 2026-12-08: uploading a video turned the iPhone app into a
-// white page). Fast start re-packages the clip IN MEMORY (the whole file,
-// plus the copy being built): a 250MB phone clip meant ~500MB+ inside the
-// iPhone's web view, which iOS ends without warning (a white page). Only
-// small clips are re-packaged now; bigger ones upload as they are (they
-// still play — after downloading). Never raise this past ~40MB.
-export const FASTSTART_MAX_BYTES = 40 * 1024 * 1024;
+const FASTSTART_MAX_BYTES = 250 * 1024 * 1024;
 
 export async function ensureFastStart(file) {
   if (!/^video\/(mp4|quicktime)$/.test(file?.type || "") || file.size > FASTSTART_MAX_BYTES) return file;
