@@ -3,7 +3,13 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     match /messageVideos/{clientId}/{fileName} {
-      allow read: if request.auth != null;
+      // #354: only that client and the coach (was: any signed-in
+      // account, Train Solo members included, could read or list another
+      // client's chat files). Download URLs carry their own token, so the
+      // chat's players are unaffected.
+      allow read: if request.auth != null &&
+        (request.auth.uid == clientId ||
+         firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == "coach");
       allow write: if request.auth != null &&
         (request.auth.uid == clientId ||
          firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == "coach") &&
@@ -11,7 +17,13 @@ service firebase.storage {
         request.resource.contentType.matches('video/.*');
     }
     match /messageDocs/{clientId}/{fileName} {
-      allow read: if request.auth != null;
+      // #354: only that client and the coach (was: any signed-in
+      // account, Train Solo members included, could read or list another
+      // client's chat files). Download URLs carry their own token, so the
+      // chat's players are unaffected.
+      allow read: if request.auth != null &&
+        (request.auth.uid == clientId ||
+         firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == "coach");
       allow write: if request.auth != null &&
         (request.auth.uid == clientId ||
          firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == "coach") &&
@@ -21,7 +33,13 @@ service firebase.storage {
     match /messageAudio/{clientId}/{fileName} {
       // Voice notes in chat — same who-can-write as the other message
       // attachments, audio only, 20MB cap (a 2-minute note is ~1–2MB).
-      allow read: if request.auth != null;
+      // #354: only that client and the coach (was: any signed-in
+      // account, Train Solo members included, could read or list another
+      // client's chat files). Download URLs carry their own token, so the
+      // chat's players are unaffected.
+      allow read: if request.auth != null &&
+        (request.auth.uid == clientId ||
+         firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == "coach");
       allow write: if request.auth != null &&
         (request.auth.uid == clientId ||
          firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == "coach") &&
@@ -29,7 +47,13 @@ service firebase.storage {
         request.resource.contentType.matches('audio/.*');
     }
     match /messageImages/{clientId}/{fileName} {
-      allow read: if request.auth != null;
+      // #354: only that client and the coach (was: any signed-in
+      // account, Train Solo members included, could read or list another
+      // client's chat files). Download URLs carry their own token, so the
+      // chat's players are unaffected.
+      allow read: if request.auth != null &&
+        (request.auth.uid == clientId ||
+         firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == "coach");
       allow write: if request.auth != null &&
         (request.auth.uid == clientId ||
          firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == "coach") &&

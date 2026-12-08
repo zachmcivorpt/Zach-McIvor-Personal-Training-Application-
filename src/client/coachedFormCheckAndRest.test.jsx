@@ -25,6 +25,26 @@ vi.mock("../lib/storage", () => ({
   uploadMessageAudio: vi.fn(),
 }));
 
+// #354: the form-check video goes through the upload manager, which sends
+// the message itself (sendMessage, fixed id) — a real manager here with a
+// memory store and a fake upload.
+const sent = vi.hoisted(() => ({ calls: [] }));
+vi.mock("../lib/uploads/chatUploads", async () => {
+  const { createUploadManager, useUploadJobs } = await import("../lib/uploads/uploadManager");
+  const { memoryUploadStore } = await import("../lib/uploads/uploadStore");
+  const chatUploads = createUploadManager({
+    store: memoryUploadStore(),
+    prepare: async (kind, clientId, file, { stamp }) => ({ blob: file, type: "video", label: "Video", name: file.name, path: `messageVideos/${clientId}/${stamp}_${file.name}`, metadata: { contentType: file.type } }),
+    upload: async ({ blob, onProgress }) => {
+      onProgress(blob.size, blob.size, 0);
+      return { url: "https://x/form.mp4" };
+    },
+    createObjectURL: () => null,
+  });
+  chatUploads.attach({ uid: "client-a", send: (...args) => sent.calls.push(args) });
+  return { chatUploads, useAllUploads: () => useUploadJobs(chatUploads), useThreadUploads: () => [] };
+});
+
 afterEach(() => {
   cleanup();
   delete window.webkit;
@@ -74,8 +94,11 @@ describe("coached workout: form checks and the lock-screen rest alert", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send a form-check video of Bench Press" }));
     const input = document.querySelector('input[type="file"][accept="video/*"]'); // the session renders in a portal
     fireEvent.change(input, { target: { files: [new File(["v"], "form.mp4", { type: "video/mp4" })] } });
-    await waitFor(() => expect(onSendFormCheck).toHaveBeenCalled());
-    const [text, attachment] = onSendFormCheck.mock.calls[0];
+    await waitFor(() => expect(sent.calls.length).toBe(1));
+    const [clientId, from, text, attachment, extra] = sent.calls[0];
+    expect(clientId).toBe("client-a");
+    expect(from).toBe("client");
+    expect(extra.id).toMatch(/^up_/); // fixed id: a repeat can't make a second message
     expect(text).toBe("Form check: Bench Press · Set 1");
     expect(attachment).toMatchObject({ type: "video", url: "https://x/form.mp4", formCheck: { exerciseId: "ex-bench", exerciseName: "Bench Press", setNumber: 1 } });
     expect(await screen.findByText("Form check sent to your coach.")).toBeTruthy();
