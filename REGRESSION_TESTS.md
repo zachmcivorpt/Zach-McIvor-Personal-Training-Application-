@@ -4341,6 +4341,13 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Browser proof**: Chromium encoded a real 3 s VP9 clip into a MOV with the index at the end; after `fastStartByReference` it was ftyp,moov,mdat, same size, played in a `<video>`, and seeking to 2.5 s showed the right frame (pixel [149,106,80] vs drawn [150,105,80]).
 - **Needs**: a real iPhone check — send 3+ library videos in a row in coach Messages and the client app (from the second open after deploy).
 
+### 353. Wake WebKit after the photo library closes (native, owner: "fix it permanently", 2026-12-08)
+
+- **Problem**: #352 removed both memory hogs from a video upload. The one remaining way a picked video leaves a white page is WebKit's drawing freezing after the photo-library sheet closes — the same freeze Apple's sheets cause (#166).
+- **Fix**: #349's native half only, back by the owner's instruction to fix it permanently: `ViewController.dismiss(animated:completion:)` runs the caller's completion, then `wakeWebKit()` now, 0.5 s and 1.5 s later; skipped during the purchase flow. Wake only — never a reload or a new web view, so the upload keeps running. #349's web nudge (a `transform` on `<html>` on every file pick) stays out (#351).
+- **Regression tests**: `src/lib/pickerWake353.test.js` (the override calls super + completion and only `wakeWebKit`, never rebuild / reattach / reload, skipped during purchases; main.jsx doesn't nudge). 2 fail without the fix (checked by stashing ViewController.swift). `afterPurchaseWhiteScreen` passes.
+- **Ships**: in the next App Store build (Codemagic builds on this `ios/` change → TestFlight → App Review). The web fixes (#350, #352) are already live.
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical
