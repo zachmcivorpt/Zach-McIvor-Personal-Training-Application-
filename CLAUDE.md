@@ -835,7 +835,7 @@ any Train Solo work from now on:
   own — builds 1–17 were all started by hand. If a TestFlight build is
   expected and missing, check Codemagic → app → Webhooks → Recent
   deliveries before assuming a failed build.
-- **Check the iOS build after every `ios/` merge** (#361: every build failed from 2026-12-03 unnoticed, so native fixes never shipped): GitHub's "iOS compile check" proves the Swift compiles; Codemagic's check exit code names a failure (70 certificate, 71 profile, 72 Swift, 73 packages, 74 SDK / platform, 65 other). Never tell the owner a native fix is on TestFlight before Codemagic's check is green.
+- **Check the iOS build after every `ios/` merge** (#361: every build failed from 2026-12-03 unnoticed, so native fixes never shipped): GitHub's "iOS compile check" proves the Swift compiles; Codemagic's check exit code names a failure (`ios/ci/signing-failure-code.sh`: 70 certificate, 80–89 which profile and why, 71 profile, 72 Swift, 73 packages, 74 SDK / platform, 65 other). Never tell the owner a native fix is on TestFlight before Codemagic's check is green.
 - Codemagic's ▶ on an old build row rebuilds that old commit; a build of
   the latest code is "Start new build" → branch `main`.
 
