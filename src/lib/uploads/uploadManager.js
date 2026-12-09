@@ -197,7 +197,12 @@ export function createUploadManager(deps) {
         attachmentExtra: { ...(prepared.attachmentExtra || {}), ...(job.attachmentExtra || {}) },
         // #363: a native file reference is never written to the phone's
         // IndexedDB (it isn't a file; the phone holds it).
-        ephemeral: !!prepared.blob.nativeRef || prepared.blob.size > PERSIST_MAX_BYTES,
+        // #365: a native file reference (#363) IS kept on the phone — it's a
+        // few bytes (id / size / type), not the clip — so a page reload at
+        // 100% still sends the message, and a reload mid-upload carries on
+        // from the phone's file (or says it's gone): never a video that
+        // silently disappears from the thread.
+        ephemeral: !prepared.blob.nativeRef && prepared.blob.size > PERSIST_MAX_BYTES,
         nativeId: prepared.blob.nativeId || null,
       });
       // #355: the upload never waits for the phone copy — it's saved
@@ -517,7 +522,7 @@ export function createUploadManager(deps) {
     providePending(id, file) {
       const j = jobs.get(id);
       if (!j || !j.pending || j.status === "canceled") return false;
-      const next = set(id, { pending: false, ephemeral: !!file.nativeRef, nativeId: file.nativeId || null, name: file.name || j.name, size: file.size, dedupeKey: [j.clientId, j.from, j.kind, file.name || "", file.size].join("|") });
+      const next = set(id, { pending: false, ephemeral: false, nativeId: file.nativeId || null, name: file.name || j.name, size: file.size, dedupeKey: [j.clientId, j.from, j.kind, file.name || "", file.size].join("|") });
       rt(id).blob = file;
       prepChain = prepChain.then(() => (jobs.has(id) ? prepareJob(id, file, { durationSec: next.durationSec }) : null)).catch(() => {});
       return true;

@@ -4443,6 +4443,12 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Fix**: `ViewController` watches the real screen every 1.5 s while the app is in front (`startWhiteWatch` / `whiteWatchTick`): a picture of the screen that is all white twice in a row, with no loading screen (`data-apex-loading`), no sheet presented and no purchase in progress, → wake WebKit + re-attach the web view; still white 1 s later → a brand-new web view on the same page (at most once per 30 s). Also logs it and any page-process end in the purchase/diagnostic trace. Whatever the cause, a white page never stays.
 - **Tests**: `src/lib/whiteWatch364.test.js` (watch started with the app; two strikes; skips loading / sheets / purchases; heal order and 30 s limit). Fails without the fix (no watch in ViewController.swift). Ran 3×.
 
+### 365. A video uploaded to 100% then disappeared from the thread (owner, 2026-12-09)
+
+- **Problem**: since #363 a native clip's upload job was never kept on the phone (`ephemeral`). If the page reloaded at the end of the upload (the white screen / iOS ending the page), the job was gone before the message was written — the video vanished.
+- **Fix**: the job is kept on the phone with its small reference (`nativeFileRef`: id / size / type, never the clip). A reload with the upload finished sends the message (fixed id `up_<jobId>`, never twice); a reload mid-upload uploads the phone's file again from what the server has, or shows "no longer on the phone" with the bubble still there — never a silent disappearance. Web-only: reaches the app on its next open.
+- **Tests**: `src/lib/uploads/nativeReload365.test.js` (reload after the upload sends the message once; reload mid-upload re-uploads by reference). Both fail without the fix. Ran 3× (93 upload/component tests passing).
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical
