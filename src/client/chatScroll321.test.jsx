@@ -54,7 +54,9 @@ describe("client chat stays on the newest message (#321)", () => {
     const { baseElement } = render(<MessagesSheet open onClose={() => {}} user={{ id: "c1" }} thread={[msg(1)]} onSend={() => {}} coachName="Coach" />);
     const page = screen.getByTestId("client-chat");
     expect(page.className).toContain("fixed");
-    expect(page.style.height).toBe(`${window.innerHeight}px`); // the visible area
+    // #357: no trustworthy visible-area reading (jsdom has none) → pinned to the page with CSS
+    expect(page.style.top).toBe("0px");
+    expect(page.style.bottom).toBe("0px");
     expect(baseElement.querySelector(".rounded-t-3xl")).toBeNull(); // not a sheet
     const list = page.querySelector(".overflow-y-auto");
     expect(list.className).toContain("overscroll-contain");

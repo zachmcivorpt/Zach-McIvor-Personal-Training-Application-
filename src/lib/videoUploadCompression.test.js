@@ -9,7 +9,7 @@ const mb = vi.hoisted(() => ({ result: null, valid: true, discarded: [], execute
 vi.mock("mediabunny", () => {
   class Input {
     computeDuration() {
-      return Promise.resolve(120);
+      return Promise.resolve(10); // #356: a real phone clip's bitrate (12MB over 10s ≈ 10 Mbps)
     }
     dispose() {}
   }

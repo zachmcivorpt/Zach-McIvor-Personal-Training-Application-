@@ -75,6 +75,7 @@ import { enablePush, disablePush, pushSupported, isNativeApp } from "../lib/push
 import { chatUploads, useThreadUploadCount } from "../lib/uploads/chatUploads";
 import { useUploadSelect } from "../lib/uploads/uploadManager";
 import { ThreadUploadQueue, uploadStatusLine } from "../components/UploadQueue";
+import { chatViewport, chatPageStyle } from "./chatViewport";
 import {
   LineChart,
   Line,
@@ -97,7 +98,7 @@ import { localDateKey } from "../lib/dateKey";
 import { QUEUED, localFirst, onLocalWriteFailed } from "../lib/offlineWrite";
 import { MessageComposerInput } from "../components/MessageComposerInput";
 import { useTextEntryFocused } from "../lib/textEntryFocus";
-import { ChatBubble, ChatComposer, ChatDayDivider, NO_TEXT_SELECT, bubbleTone, chatRows, chatTime, isMediaOnly, useStickToBottom } from "../components/Chat";
+import { ChatBubble, ChatComposer, ChatDayDivider, ChatVideo, NO_TEXT_SELECT, bubbleTone, chatRows, chatTime, isMediaOnly, useStickToBottom } from "../components/Chat";
 import { WHOOP_CLIENT_ID } from "../lib/config";
 import { db as firestore } from "../lib/firebase";
 import { isMealPlanEnded } from "../lib/mealPlanEnd";
@@ -8335,25 +8336,38 @@ function CoachSheet({ open, onClose, ctx }) {
 
 const SWIPE_CLOSE_PX = 110; // #323: drag the chat down this far to close it
 
-// #322: the part of the screen that's really visible (above the keyboard in
-// Safari; the iPhone app shrinks its whole web view for the keyboard, where
-// this is simply the full screen).
+// #322 / #357: where the chat sits (chatViewport.js). In the iPhone app it's
+// pinned with CSS (the app shrinks its web view for the keyboard itself);
+// in Safari it follows the visible area above the keyboard, ignoring
+// readings that can't be right. Re-read whenever anything could have moved
+// it — including after a file is picked (iOS's library resizes things while
+// the page is paused).
 function useVisibleViewport() {
-  const read = () => {
-    const vv = typeof window !== "undefined" ? window.visualViewport : null;
-    return { top: vv ? vv.offsetTop : 0, height: vv ? vv.height : typeof window !== "undefined" ? window.innerHeight : 800 };
-  };
-  const [v, setV] = useState(read);
+  const [v, setV] = useState(() => chatViewport());
   useEffect(() => {
     const vv = window.visualViewport;
-    const on = () => setV(read());
+    const timers = [];
+    const on = () => setV(chatViewport());
+    const later = () => {
+      on();
+      for (const ms of [150, 500, 1200]) timers.push(setTimeout(on, ms));
+    };
     vv?.addEventListener("resize", on);
     vv?.addEventListener("scroll", on);
     window.addEventListener("resize", on);
+    window.addEventListener("focus", later);
+    window.addEventListener("pageshow", later);
+    document.addEventListener("visibilitychange", later);
+    document.addEventListener("change", later, true);
     return () => {
+      timers.forEach(clearTimeout);
       vv?.removeEventListener("resize", on);
       vv?.removeEventListener("scroll", on);
       window.removeEventListener("resize", on);
+      window.removeEventListener("focus", later);
+      window.removeEventListener("pageshow", later);
+      document.removeEventListener("visibilitychange", later);
+      document.removeEventListener("change", later, true);
     };
   }, []);
   return v;
@@ -8435,7 +8449,7 @@ export function MessagesSheet({ open, onClose, user, thread, onSend, coachName }
       <div
         ref={pageRef}
         className="fixed left-0 right-0 z-[110] flex flex-col"
-        style={{ top: viewport.top, height: viewport.height, backgroundColor: pageBg }}
+        style={{ ...chatPageStyle(viewport), backgroundColor: pageBg }}
         data-testid="client-chat"
         // #323: swipe down to close — from the header, or from the messages
         // when they're already at the top (never while the keyboard is up:
@@ -8529,7 +8543,7 @@ export function MessagesSheet({ open, onClose, user, thread, onSend, coachName }
                 // On the blue bubble, mine + dark={false} gives white labels.
                 <VoiceNotePlayer attachment={m.attachment} mine={mine} dark={mine ? false : dark} />
               ) : m.attachment && m.attachment.type === "video" ? (
-                <video src={`${m.attachment.url}#t=0.001`} controls playsInline preload="metadata" className={`${isMediaOnly(m) ? "block rounded-[16px] max-w-[240px]" : "mt-2 rounded-xl max-w-[220px]"} w-full bg-black`} />
+                <ChatVideo url={m.attachment.url} className={`${isMediaOnly(m) ? "block rounded-[16px] max-w-[240px]" : "mt-2 rounded-xl max-w-[220px]"} w-full overflow-hidden bg-black`} />
               ) : m.attachment && m.attachment.type === "image" ? (
                 <a href={m.attachment.url} target="_blank" rel="noopener noreferrer" className={isMediaOnly(m) ? "block" : "block mt-2"}>
                   <img src={m.attachment.url} alt={m.attachment.name || "Photo"} loading="eager" decoding="async" className={`w-full object-cover ${isMediaOnly(m) ? "max-w-[240px] rounded-[16px]" : "max-w-[220px] rounded-xl"}`} />

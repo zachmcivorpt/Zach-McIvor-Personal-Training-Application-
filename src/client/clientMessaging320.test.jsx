@@ -37,7 +37,7 @@ describe("client chat on the iPhone (#320)", () => {
 
   it("a video on its own has a thin frame; with text it keeps the bubble", () => {
     const { baseElement } = setup();
-    const videos = baseElement.querySelectorAll("video");
+    const videos = baseElement.querySelectorAll("[data-testid=\"chat-video\"]") // #356: ChatVideo wraps the player;
     expect(videos[0].className).not.toContain("mt-2");
     expect(videos[0].parentElement.className).toContain("p-1");
     expect(videos[1].className).toContain("mt-2");
