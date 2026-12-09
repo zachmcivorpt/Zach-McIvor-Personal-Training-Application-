@@ -72,11 +72,7 @@ import {
   ListChecks,
 } from "lucide-react";
 import { enablePush, disablePush, pushSupported, isNativeApp } from "../lib/push";
-import { chatUploads, useThreadUploadCount } from "../lib/uploads/chatUploads";
-import { pickVideosNatively } from "../lib/uploads/nativeMedia";
-import { useUploadSelect } from "../lib/uploads/uploadManager";
-import { ThreadUploadQueue, uploadStatusLine } from "../components/UploadQueue";
-import { chatViewport, chatPageStyle } from "./chatViewport";
+import { uploadMessageVideo, uploadMessagePdf, uploadMessageImage, uploadMessageAudio } from "../lib/storage";
 import {
   LineChart,
   Line,
@@ -99,7 +95,7 @@ import { localDateKey } from "../lib/dateKey";
 import { QUEUED, localFirst, onLocalWriteFailed } from "../lib/offlineWrite";
 import { MessageComposerInput } from "../components/MessageComposerInput";
 import { useTextEntryFocused } from "../lib/textEntryFocus";
-import { ChatBubble, ChatComposer, ChatDayDivider, ChatImage, ChatVideo, NO_TEXT_SELECT, bubbleTone, chatRows, chatTime, isMediaOnly, useStickToBottom } from "../components/Chat";
+import { ChatBubble, ChatComposer, ChatDayDivider, NO_TEXT_SELECT, bubbleTone, chatRows, chatTime, isMediaOnly, useStickToBottom } from "../components/Chat";
 import { WHOOP_CLIENT_ID } from "../lib/config";
 import { db as firestore } from "../lib/firebase";
 import { isMealPlanEnded } from "../lib/mealPlanEnd";
@@ -2453,7 +2449,7 @@ export function ExerciseDetailSheet({ exercise, logsForClient, onClose }) {
 // onFormCheck: film or pick a video of a set for the coach (formCheck.js);
 // formCheckStatus is that upload's progress/result; formFeedback is the
 // coach's latest reply about this exercise.
-function ExerciseBlock({ exMeta, exercise, rows, previousSets, onChangeField, onBlurKg, onAddSet, note, noteOpen, onToggleNote, onNoteChange, onNoteSave, swapInfo, onSwap, onStartRest, onOpenDetail, onFormCheck, formCheckStatus, onRetryFormCheck, formFeedback }) {
+function ExerciseBlock({ exMeta, exercise, rows, previousSets, onChangeField, onBlurKg, onAddSet, note, noteOpen, onToggleNote, onNoteChange, onNoteSave, swapInfo, onSwap, onStartRest, onOpenDetail, onFormCheck, formCheckStatus, formFeedback }) {
   const dark = useClientDark();
   // Warm-up exercises are collapsed by default — a session can have a dozen
   // of them and they rarely need more than a glance, so only the name/set
@@ -2602,21 +2598,7 @@ function ExerciseBlock({ exMeta, exercise, rows, previousSets, onChangeField, on
           Form check sent to your coach.
         </p>
       )}
-      {formCheckStatus?.state === "uploading" && formCheckStatus.line && (
-        <p className={`mt-2 text-[11px] ${dark ? "text-white/50" : "text-black/50"}`} data-testid="form-check-progress">
-          Form check · {formCheckStatus.line}
-        </p>
-      )}
-      {formCheckStatus?.state === "error" && (
-        <p className="mt-2 text-[11px] text-red-500">
-          {formCheckStatus.message}{" "}
-          {onRetryFormCheck && (
-            <button type="button" className="font-semibold underline" onClick={() => onRetryFormCheck(formCheckStatus.jobId, formCheckStatus.permanent)}>
-              {formCheckStatus.permanent ? "Dismiss" : "Retry"}
-            </button>
-          )}
-        </p>
-      )}
+      {formCheckStatus?.state === "error" && <p className="mt-2 text-[11px] text-red-500">{formCheckStatus.message}</p>}
 
       {expanded && formFeedback && (
         <div className={dark ? "mt-3 bg-white/[0.03] border border-white/10 rounded-xl px-3.5 py-2.5" : "mt-3 bg-black/[0.03] border border-black/10 rounded-xl px-3.5 py-2.5"}>
@@ -3130,70 +3112,27 @@ export function WorkoutSession({
   // each exercise's upload status ({ state: uploading|sent|error }).
   const formCheckInputRef = useRef(null);
   const formCheckTargetRef = useRef(null);
-  // #354: the upload runs in the upload manager, so it keeps going (and
-  // resumes after a reload) whatever this screen does; each exercise shows
-  // its latest form-check job's status.
-  // "Sent" only for videos sent from this workout screen (as before): a
-  // finished job from an earlier workout never shows here.
-  const [formChecksSince] = useState(() => Date.now());
-  // #355: a string worked out from the form-check jobs only, so this screen
-  // re-renders when a form check moves — never on a chat upload's ticks.
-  const formCheckKey = useUploadSelect(chatUploads, (all) => {
-    const out = {};
-    for (const j of all) {
-      const exId = j.meta?.formCheckExerciseId;
-      if (!exId || j.clientId !== clientId) continue;
-      if (j.status === "done" && j.createdAt < formChecksSince) continue;
-      const state = j.status === "done" ? "sent" : j.status === "failed" ? "error" : "uploading";
-      out[exId] = {
-        state,
-        pct: j.size ? j.bytesSent / j.size : 0,
-        message: j.status === "failed" ? j.error || "Couldn't send that video — please try again." : null,
-        line: uploadStatusLine(j),
-        jobId: j.id,
-        permanent: !!j.permanent,
-      };
-    }
-    return JSON.stringify(out);
-  });
-  const formCheckStatus = useMemo(() => JSON.parse(formCheckKey), [formCheckKey]);
+  const [formCheckStatus, setFormCheckStatus] = useState({});
 
   function startFormCheck(exMeta, exerciseName, rows) {
-    const target = { exerciseId: exMeta.exerciseId, exerciseName, ...formCheckSet(rows) };
-    formCheckTargetRef.current = target;
-    // #360: in the iPhone app, Apple's library + the phone's own compression.
-    if (
-      onSendFormCheck &&
-      pickVideosNatively({
-        manager: chatUploads,
-        clientId,
-        from: "client",
-        limit: 1,
-        text: formCheckMessageText(target),
-        attachmentExtra: { formCheck: target },
-        meta: { formCheckExerciseId: target.exerciseId },
-      })
-    )
-      return;
+    formCheckTargetRef.current = { exerciseId: exMeta.exerciseId, exerciseName, ...formCheckSet(rows) };
     formCheckInputRef.current?.click();
   }
 
-  function handleFormCheckFile(e) {
+  async function handleFormCheckFile(e) {
     const file = e.target.files?.[0];
     e.target.value = "";
     const target = formCheckTargetRef.current;
     if (!file || !target) return;
-    // View as Client never sends as the client (as before).
-    if (!onSendFormCheck) return;
-    chatUploads.enqueue({
-      kind: "video",
-      clientId,
-      from: "client",
-      file,
-      text: formCheckMessageText(target),
-      attachmentExtra: { formCheck: target },
-      meta: { formCheckExerciseId: target.exerciseId },
-    });
+    const id = target.exerciseId;
+    setFormCheckStatus((s) => ({ ...s, [id]: { state: "uploading", pct: 0 } }));
+    try {
+      const attachment = await uploadMessageVideo(clientId, file, (pct) => setFormCheckStatus((s) => ({ ...s, [id]: { state: "uploading", pct } })));
+      onSendFormCheck?.(formCheckMessageText(target), { ...attachment, formCheck: target });
+      setFormCheckStatus((s) => ({ ...s, [id]: { state: "sent" } }));
+    } catch (err) {
+      setFormCheckStatus((s) => ({ ...s, [id]: { state: "error", message: err.message || "Couldn't send that video — please try again." } }));
+    }
   }
   const [swapFor, setSwapFor] = useState(null); // the original exMeta currently being swapped
   const [addExerciseOpen, setAddExerciseOpen] = useState(false);
@@ -3639,7 +3578,6 @@ export function WorkoutSession({
                       onOpenDetail={(ex) => setDetailExercise(ex)}
                       onFormCheck={onSendFormCheck && nativeMicAllowed() ? (rows) => startFormCheck(exMeta, exercise.name, rows) : undefined}
                       formCheckStatus={formCheckStatus[exMeta.exerciseId]}
-                      onRetryFormCheck={(jobId, permanent) => (permanent ? chatUploads.cancel(jobId) : chatUploads.retry(jobId))}
                       formFeedback={latestFormFeedback(thread, exMeta.exerciseId)}
                     />
                   );
@@ -8352,38 +8290,25 @@ function CoachSheet({ open, onClose, ctx }) {
 
 const SWIPE_CLOSE_PX = 110; // #323: drag the chat down this far to close it
 
-// #322 / #357: where the chat sits (chatViewport.js). In the iPhone app it's
-// pinned with CSS (the app shrinks its web view for the keyboard itself);
-// in Safari it follows the visible area above the keyboard, ignoring
-// readings that can't be right. Re-read whenever anything could have moved
-// it — including after a file is picked (iOS's library resizes things while
-// the page is paused).
+// #322: the part of the screen that's really visible (above the keyboard in
+// Safari; the iPhone app shrinks its whole web view for the keyboard, where
+// this is simply the full screen).
 function useVisibleViewport() {
-  const [v, setV] = useState(() => chatViewport());
+  const read = () => {
+    const vv = typeof window !== "undefined" ? window.visualViewport : null;
+    return { top: vv ? vv.offsetTop : 0, height: vv ? vv.height : typeof window !== "undefined" ? window.innerHeight : 800 };
+  };
+  const [v, setV] = useState(read);
   useEffect(() => {
     const vv = window.visualViewport;
-    const timers = [];
-    const on = () => setV(chatViewport());
-    const later = () => {
-      on();
-      for (const ms of [150, 500, 1200]) timers.push(setTimeout(on, ms));
-    };
+    const on = () => setV(read());
     vv?.addEventListener("resize", on);
     vv?.addEventListener("scroll", on);
     window.addEventListener("resize", on);
-    window.addEventListener("focus", later);
-    window.addEventListener("pageshow", later);
-    document.addEventListener("visibilitychange", later);
-    document.addEventListener("change", later, true);
     return () => {
-      timers.forEach(clearTimeout);
       vv?.removeEventListener("resize", on);
       vv?.removeEventListener("scroll", on);
       window.removeEventListener("resize", on);
-      window.removeEventListener("focus", later);
-      window.removeEventListener("pageshow", later);
-      document.removeEventListener("visibilitychange", later);
-      document.removeEventListener("change", later, true);
     };
   }, []);
   return v;
@@ -8393,22 +8318,25 @@ export function MessagesSheet({ open, onClose, user, thread, onSend, coachName }
   const dark = useClientDark();
   const { reactToMessage } = useApp();
   const [input, setInput] = useState("");
+  const [uploadPct, setUploadPct] = useState(null);
   const [uploadError, setUploadError] = useState("");
-  // #354: attachments go through the upload manager (keeps going if the
-  // chat is closed, resumes after a reload, several at once).
-  const uploadCount = useThreadUploadCount(user.id, "client");
   // Voice notes: the mic takes the Send button's place while the box is empty.
   const recorder = useVoiceRecorder();
   const canRecord = voiceNotesSupported();
 
-  function queue(kind, file, opts = {}) {
-    setUploadError("");
-    chatUploads.enqueue({ kind, clientId: user.id, from: "client", file, ...opts });
-  }
   async function sendVoiceNote() {
     const recording = await recorder.stop();
     if (!recording) return;
-    queue("audio", recording.blob, { durationSec: recording.durationSec });
+    setUploadError("");
+    setUploadPct(0);
+    try {
+      const attachment = await uploadMessageAudio(user.id, recording.blob, recording.durationSec, setUploadPct);
+      onSend("", attachment);
+    } catch (err) {
+      setUploadError(err.message);
+    } finally {
+      setUploadPct(null);
+    }
   }
   const videoInputRef = useRef(null);
   const pdfInputRef = useRef(null);
@@ -8421,7 +8349,7 @@ export function MessagesSheet({ open, onClose, user, thread, onSend, coachName }
   const listRef = useRef(null);
   const pageRef = useRef(null);
   const pullRef = useRef(null);
-  const stickToBottom = useStickToBottom(listRef, [open, thread.length, uploadCount]);
+  const stickToBottom = useStickToBottom(listRef, [open, thread.length]);
   const viewport = useVisibleViewport();
   // Opening the chat always starts at the newest message.
   useEffect(() => {
@@ -8439,29 +8367,53 @@ export function MessagesSheet({ open, onClose, user, thread, onSend, coachName }
     stickToBottom();
   }
 
-  const pickFile = (kind) => (e) => {
-    const files = [...(e.target.files || [])];
+  async function handleVideoFile(e) {
+    const file = e.target.files?.[0];
     e.target.value = "";
-    files.forEach((file) => queue(kind, file));
-    stickToBottom();
-  };
-  const handleVideoFile = pickFile("video");
-  // #360: in the iPhone app videos come from Apple's library and are shrunk
-  // on the phone (MediaBridge.swift) — never WebKit's file input.
-  function pickVideo() {
-    const opened = pickVideosNatively({
-      manager: chatUploads,
-      clientId: user.id,
-      from: "client",
-      onPicked: () => {
-        setUploadError("");
-        stickToBottom();
-      },
-    });
-    if (!opened) videoInputRef.current?.click();
+    if (!file) return;
+    setUploadError("");
+    setUploadPct(0);
+    try {
+      const attachment = await uploadMessageVideo(user.id, file, setUploadPct);
+      onSend("", attachment);
+    } catch (err) {
+      setUploadError(err.message);
+    } finally {
+      setUploadPct(null);
+    }
   }
-  const handlePdfFile = pickFile("pdf");
-  const handleImageFile = pickFile("image");
+
+  async function handlePdfFile(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploadError("");
+    setUploadPct(0);
+    try {
+      const attachment = await uploadMessagePdf(user.id, file, setUploadPct);
+      onSend("", attachment);
+    } catch (err) {
+      setUploadError(err.message);
+    } finally {
+      setUploadPct(null);
+    }
+  }
+
+  async function handleImageFile(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploadError("");
+    setUploadPct(0);
+    try {
+      const attachment = await uploadMessageImage(user.id, file, setUploadPct);
+      onSend("", attachment);
+    } catch (err) {
+      setUploadError(err.message);
+    } finally {
+      setUploadPct(null);
+    }
+  }
 
   if (!open) return null;
   const pageBg = dark ? CLIENT_DARK_BG : "#FFFFFF";
@@ -8479,7 +8431,7 @@ export function MessagesSheet({ open, onClose, user, thread, onSend, coachName }
       <div
         ref={pageRef}
         className="fixed left-0 right-0 z-[110] flex flex-col"
-        style={{ ...chatPageStyle(viewport), backgroundColor: pageBg }}
+        style={{ top: viewport.top, height: viewport.height, backgroundColor: pageBg }}
         data-testid="client-chat"
         // #323: swipe down to close — from the header, or from the messages
         // when they're already at the top (never while the keyboard is up:
@@ -8573,10 +8525,10 @@ export function MessagesSheet({ open, onClose, user, thread, onSend, coachName }
                 // On the blue bubble, mine + dark={false} gives white labels.
                 <VoiceNotePlayer attachment={m.attachment} mine={mine} dark={mine ? false : dark} />
               ) : m.attachment && m.attachment.type === "video" ? (
-                <ChatVideo url={m.attachment.url} aspect={m.attachment.aspect} poster={m.attachment.poster} className={`${isMediaOnly(m) ? "block rounded-[16px] w-[240px]" : "mt-2 rounded-xl w-[220px]"} max-w-full overflow-hidden bg-black`} />
+                <video src={`${m.attachment.url}#t=0.001`} controls playsInline preload="metadata" className={`${isMediaOnly(m) ? "block rounded-[16px] max-w-[240px]" : "mt-2 rounded-xl max-w-[220px]"} w-full bg-black`} />
               ) : m.attachment && m.attachment.type === "image" ? (
                 <a href={m.attachment.url} target="_blank" rel="noopener noreferrer" className={isMediaOnly(m) ? "block" : "block mt-2"}>
-                  <ChatImage url={m.attachment.url} aspect={m.attachment.aspect} alt={m.attachment.name || "Photo"} className={`max-w-full ${isMediaOnly(m) ? "w-[240px] rounded-[16px]" : "w-[220px] rounded-xl"}`} />
+                  <img src={m.attachment.url} alt={m.attachment.name || "Photo"} loading="eager" decoding="async" className={`w-full object-cover ${isMediaOnly(m) ? "max-w-[240px] rounded-[16px]" : "max-w-[220px] rounded-xl"}`} />
                 </a>
               ) : (
                 m.attachment && (
@@ -8589,7 +8541,6 @@ export function MessagesSheet({ open, onClose, user, thread, onSend, coachName }
             </ChatBubble>
           );
         })}
-        <ThreadUploadQueue manager={chatUploads} clientId={user.id} from="client" dark={dark} />
         <div ref={endRef} />
       </div>
       <div
@@ -8614,9 +8565,9 @@ export function MessagesSheet({ open, onClose, user, thread, onSend, coachName }
             </button>
           </div>
         )}
-        <input ref={videoInputRef} type="file" accept="video/*" multiple onChange={handleVideoFile} className="hidden" />
+        <input ref={videoInputRef} type="file" accept="video/*" onChange={handleVideoFile} className="hidden" />
         <input ref={pdfInputRef} type="file" accept="application/pdf" onChange={handlePdfFile} className="hidden" />
-        <input ref={imageInputRef} type="file" accept="image/*" multiple onChange={handleImageFile} className="hidden" />
+        <input ref={imageInputRef} type="file" accept="image/*" onChange={handleImageFile} className="hidden" />
         {recorder.state === "recording" ? (
           <VoiceRecordingBar seconds={recorder.seconds} onCancel={recorder.cancel} onSend={sendVoiceNote} dark={dark} />
         ) : (
@@ -8626,8 +8577,9 @@ export function MessagesSheet({ open, onClose, user, thread, onSend, coachName }
             onChange={setInput}
             onSend={send}
             placeholder="Message your coach..."
+            uploadPct={uploadPct}
             onPickPhoto={() => imageInputRef.current?.click()}
-            onPickVideo={pickVideo}
+            onPickVideo={() => videoInputRef.current?.click()}
             videoLabel="Form check"
             onPickPdf={() => pdfInputRef.current?.click()}
             canRecord={canRecord}

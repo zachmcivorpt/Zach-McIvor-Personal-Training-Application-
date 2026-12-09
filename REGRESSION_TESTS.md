@@ -4498,6 +4498,13 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Tests**: `src/lib/rootTransform373.test.js` (the Swift wake sets no transform and only clears one; the guard clears the exact script older builds run, with no animation frames; installed at start-up). Fails without the fix. Browser reproduction above (before / after). Full suite 5×.
 - **Rule**: never put a `transform` (or `filter`, `perspective`, `contain: paint`, `will-change: transform`) on `<html>` or `<body>`, from the page or the app — it breaks every full-screen `position: fixed` screen.
 
+### 374. Video sending rolled back to 2026-12-08 (owner: "roll it back completely", 2026-12-09)
+
+- **Problem**: after #345–#373 the owner still got a frozen blank screen sending a second chat video on the newest TestFlight build. Uploads worked before that day's changes.
+- **Change**: every app file (web and `ios/`) put back exactly as it was at 431ce7e (main before 2026-12-09), removing #345–#360 and #362–#373 (upload manager, resumable uploads, native picker / MediaBridge, white-page watch and heals, chat media boxes, poster videos, root-transform guard, loading-stall screen, optional imports, mp4 fast start by reference). Kept: the iOS build fixes (#361: codemagic.yaml, signing-failure-code.sh, iOS compile check, 1.0.6), the private chat-files storage rules and their CI deploy (#354 — reverting them would open every client's chat files to every signed-in account again), and the client-delete clean-up of voice notes / video feedback (functions/index.js). Messages already sent keep working (extra fields are ignored).
+- **Tests**: the suite as it stood on 2026-12-08, plus the kept #354 rules test and the 1.0.6 version test; the removed work's tests went with it. Full suite run 5×. A new iOS build (1.0.6) without MediaBridge goes through Codemagic.
+- **Manual**: owner sends two videos in a row from the TestFlight build once Codemagic's check is green.
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical

@@ -89,19 +89,4 @@ describe("coached app: finishing a workout offline", () => {
     await act(async () => vi.advanceTimersByTime(5000));
     expect(result).toBe("queued");
   });
-
-  // #354: an upload's message is written with the upload manager's fixed id
-  // and date, so a repeat after a crash rewrites the same message.
-  it("sendMessage uses a fixed id and date when the upload manager gives one", async () => {
-    const fs = await import("firebase/firestore");
-    render(<AppProvider><Probe /></AppProvider>);
-    fs.setDoc.mockClear();
-    api.sendMessage("c1", "client", "", { type: "video", url: "u" }, { id: "up_job1", date: 1234, replyTo: { exerciseId: "e1" } });
-    const [ref, msg] = fs.setDoc.mock.calls[0];
-    expect(ref.path).toBe("messages/up_job1");
-    expect(msg).toEqual({ id: "up_job1", clientId: "c1", from: "client", text: "", date: 1234, attachment: { type: "video", url: "u" }, replyTo: { exerciseId: "e1" } });
-    // ordinary messages are unchanged
-    api.sendMessage("c1", "client", "hi");
-    expect(fs.setDoc.mock.calls[1][1].id).not.toBe("up_job1");
-  });
 });

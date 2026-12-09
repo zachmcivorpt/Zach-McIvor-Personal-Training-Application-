@@ -29,8 +29,7 @@ describe("a drawn frame, not just content", () => {
     const f = fn("checkPageAlive");
     expect(f).toContain("pageDrawsFrame");
     expect(f.indexOf("reattachWebView()")).toBeGreaterThan(-1);
-    // #369: through the upload guard, which rebuilds unless a video is uploading.
-    expect(f.indexOf("replacePageUnlessUploading()")).toBeGreaterThan(f.indexOf("reattachWebView()"));
+    expect(f.indexOf("rebuildWebView()")).toBeGreaterThan(f.indexOf("reattachWebView()"));
     expect(f).not.toContain("evaluateJavaScript"); // the old content-only check
   });
 

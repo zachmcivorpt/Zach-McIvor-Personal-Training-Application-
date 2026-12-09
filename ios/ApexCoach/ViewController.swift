@@ -162,9 +162,6 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
         config.userContentController.add(self, name: "apexRest")
         // Apple Watch workout logging (#189, WatchBridge.swift).
         config.userContentController.add(self, name: "apexWatch")
-        // Chat videos picked and shrunk natively (#360, MediaBridge.swift).
-        config.userContentController.add(self, name: "apexMedia")
-        MediaBridge.shared.presenter = self
         if PurchasesConfig.isConfigured {
             config.userContentController.add(self, name: "apexPurchases")
         }
@@ -223,127 +220,6 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
         spinner.startAnimating()
 
         loadSite()
-        startWhiteWatch()
-    }
-
-    // MARK: White-screen watch (#364)
-    //
-    // The owner still saw a white screen after sending a video (#363 took the
-    // clip out of the page). Whatever leaves WebKit not painting, the app
-    // must never sit on it: every 1.5 s while the app is in front, a picture
-    // of what's really on screen is checked. All white for two checks in a
-    // row, with no loading screen up, no sheet over it and no purchase in
-    // progress → wake WebKit and re-attach the web view; still white →
-    // a brand-new web view on the same page (at most once per 30 s).
-    // A real APEX screen is never one flat white (every screen has text).
-    // #366: the last page of ours the web view showed, kept as the page
-    // changes (the app changes pages without a full load). When iOS ends
-    // the page's process, webView.url is often nil / about:blank by then —
-    // reloading that left a white screen (Cordova's fix: reload the last
-    // known good page, in a NEW web view).
-    private var lastGoodURL: URL?
-    private var urlWatch: NSKeyValueObservation?
-
-    private var whiteWatch: Timer?
-    private var whiteStrikes = 0
-    private var whiteHealing = false
-    private var lastWhiteRebuild: Date?
-
-    private func startWhiteWatch() {
-        whiteWatch?.invalidate()
-        let timer = Timer(timeInterval: 1.5, repeats: true) { [weak self] _ in self?.whiteWatchTick() }
-        RunLoop.main.add(timer, forMode: .common)
-        whiteWatch = timer
-    }
-
-    private func whiteWatchTick() {
-        guard UIApplication.shared.applicationState == .active, webViewReady, webView != nil, !webView.isLoading,
-              !whiteHealing, purchaseCover == nil, !purchaseSheetOpen, presentedViewController == nil,
-              offlineView == nil, let cg = screenPicture()
-        else {
-            whiteStrikes = 0
-            return
-        }
-        if !ViewController.isOneColour(cg) {
-            // A normal screen: screen pictures work on this phone.
-            if screenPictureWorks == nil { screenPictureWorks = true }
-            whiteStrikes = 0
-            return
-        }
-        // #370: any one flat colour, not only white — in dark mode the
-        // blank page is BLACK, and the watch never saw it (owner: "every
-        // time after the first, a blank screen"). Every APEX screen has
-        // something on it; loading screens are skipped below.
-        guard screenPictureWorks == true else {
-            whiteStrikes = 0
-            return
-        }
-        whiteStrikes += 1
-        guard whiteStrikes >= 2 else { return }
-        whiteStrikes = 0
-        // JavaScript still runs when WebKit has stopped painting: a loading
-        // screen (data-apex-loading) is left alone.
-        webView.evaluateJavaScript("document.querySelector('[data-apex-loading]')?1:0") { [weak self] value, _ in
-            guard let self = self else { return }
-            if ((value as? NSNumber)?.intValue ?? 0) == 1 { return }
-            self.healWhiteScreen()
-        }
-    }
-
-    private func healWhiteScreen() {
-        whiteHealing = true
-        PurchaseTrace.log("white screen seen: waking WebKit + re-attaching (#364)")
-        wakeWebKit()
-        reattachWebView()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-            guard let self = self else { return }
-            let still = self.screenPicture().map { ViewController.isOneColour($0) } ?? false
-            let recently = self.lastWhiteRebuild.map { Date().timeIntervalSince($0) < 30 } ?? false
-            if still && !recently && self.purchaseCover == nil && !self.purchaseSheetOpen {
-                self.lastWhiteRebuild = Date()
-                PurchaseTrace.log("still white: fresh web view on the same page (#364)")
-                self.replacePageUnlessUploading()
-            }
-            self.whiteHealing = false
-        }
-    }
-
-    // #369 / #370: a page with a chat video being prepared / uploaded / sent
-    // gets one more wake and 1.5 s first. Still blank (or not answering at
-    // all) → a fresh web view anyway: #369 kept a white page for the whole
-    // upload (owner: second video → blank screen). The fresh page picks the
-    // video up again (MediaBridge "resync", #370): nothing is lost.
-    private func replacePageUnlessUploading() {
-        guard MediaBridge.shared.busy else { return rebuildWebView() }
-        webView.evaluateJavaScript("1") { [weak self] value, error in
-            guard let self = self else { return }
-            guard error == nil, value != nil else { return self.rebuildWebView() }
-            PurchaseTrace.log("blank under an upload: one more wake (#370)")
-            self.wakeWebKit()
-            let page = self.webView
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                guard let self = self, self.webView === page, self.purchaseCover == nil, !self.purchaseSheetOpen else { return }
-                self.pageLooksBlank { [weak self] blank in
-                    guard let self = self, blank, self.webView === page else { return }
-                    PurchaseTrace.log("still blank: fresh web view, the upload carries on (#370)")
-                    self.rebuildWebView()
-                }
-            }
-        }
-    }
-
-    // The first pixel is near white (the picture is already known to be one colour).
-    static func isWhite(_ cg: CGImage) -> Bool {
-        var px = [UInt8](repeating: 0, count: 4)
-        let drawn = px.withUnsafeMutableBytes { buf -> Bool in
-            guard let ctx = CGContext(
-                data: buf.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            ) else { return false }
-            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-            return true
-        }
-        return drawn && px[0] > 230 && px[1] > 230 && px[2] > 230
     }
 
     // The web view and its settings. Also used to replace a page iOS has
@@ -361,11 +237,6 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
         purchases.webView = wv
         WatchBridge.shared.webView = wv
         WatchBridge.shared.webViewReplaced()
-        MediaBridge.shared.webView = wv
-        urlWatch = wv.observe(\.url, options: [.new]) { [weak self] view, _ in
-            guard let url = view.url, url.host == self?.siteURL.host else { return }
-            self?.lastGoodURL = url
-        }
         return wv
     }
 
@@ -600,10 +471,6 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
             if let body = message.body as? [String: Any] { RestTimerBridge.handle(body) }
             return
         }
-        if message.name == "apexMedia" {
-            if let body = message.body as? [String: Any] { MediaBridge.shared.handle(body) }
-            return
-        }
         if message.name == "apexWatch" {
             if let body = message.body as? [String: Any] { WatchBridge.shared.handle(body) }
             return
@@ -642,7 +509,6 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "apexHealth")
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "apexRest")
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "apexWatch")
-        webView.configuration.userContentController.removeScriptMessageHandler(forName: "apexMedia")
         if PurchasesConfig.isConfigured {
             webView.configuration.userContentController.removeScriptMessageHandler(forName: "apexPurchases")
         }
@@ -677,7 +543,7 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
             self.reattachWebView()
             self.pageDrawsFrame { [weak self] drawn in
                 guard let self = self, !drawn else { return }
-                self.replacePageUnlessUploading()
+                self.rebuildWebView()
             }
         }
     }
@@ -700,7 +566,7 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
                         guard let self = self else { return }
                         self.pageLooksBlank { [weak self] stillBlank in
                             guard let self = self, stillBlank else { return }
-                            self.replacePageUnlessUploading()
+                            self.rebuildWebView()
                         }
                     }
                 }
@@ -859,7 +725,7 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
         // Reopen the page they were on, not the front page (#161): the front
         // page sends someone signed in only to Train Solo to the chooser.
         // After Manage Subscriptions: Train Solo Home (#166).
-        let resume = freshPageURL ?? currentSitePage(old) ?? lastGoodURL
+        let resume = freshPageURL ?? currentSitePage(old)
         let config = old.configuration
         old.stopLoading()
         old.navigationDelegate = nil
@@ -1177,69 +1043,6 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
         }
     }
 
-    // #353 (was #349, owner 2026-12-08): picking a video turned the page white right
-    // after the photo library's "preparing" circle. The picker is a sheet the
-    // web view presents from here for a file input, and like Apple's sheets
-    // (#166) it can leave WebKit's drawing frozen — the page is all there but
-    // undrawn, white in light mode. When any sheet presented from this screen
-    // closes, wake WebKit (now, 0.5 s and 1.5 s later). Only a wake, never a
-    // reload or a new web view: an upload may be running on the page.
-    // #362: only when a sheet was really up. WebKit itself calls dismiss on
-    // this screen with nothing presented (tapping fields, menus); each call
-    // nudged the page's height three times — the whole app jumped about.
-    override func dismiss(animated flag: Bool, completion: (() -> Void)? = nil) {
-        let hadSheet = presentedViewController != nil
-        super.dismiss(animated: flag) { [weak self] in
-            completion?()
-            if hadSheet { self?.wakeAfterSheet() }
-        }
-    }
-
-    // One wake per sheet closing (#362): dismiss and the #358 watch both
-    // see the same close.
-    private var lastSheetWake: Date?
-
-    private func wakeAfterSheet() {
-        guard purchaseCover == nil, !purchaseSheetOpen else { return }
-        if let last = lastSheetWake, Date().timeIntervalSince(last) < 2 { return }
-        lastSheetWake = Date()
-        wakeWebKit()
-        for delay in [0.5, 1.5] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                guard let self = self, self.purchaseCover == nil, !self.purchaseSheetOpen else { return }
-                self.wakeWebKit()
-            }
-        }
-    }
-
-    // #358: the photo library can also close without calling dismiss on this
-    // screen (swiped down, or closed by WebKit / iOS itself), and then #353's
-    // wake never ran — the page stayed white. Every sheet presented from this
-    // screen is now watched until it's gone, whichever way it closes, and
-    // WebKit is woken then. A wake only: the page and any upload carry on.
-    private var sheetWatch: Timer?
-
-    override func present(_ viewControllerToPresent: UIViewController, animated flag: Bool, completion: (() -> Void)? = nil) {
-        super.present(viewControllerToPresent, animated: flag, completion: completion)
-        watchUntilSheetCloses()
-    }
-
-    private func watchUntilSheetCloses() {
-        sheetWatch?.invalidate()
-        let timer = Timer(timeInterval: 0.3, repeats: true) { [weak self] t in
-            guard let self = self else {
-                t.invalidate()
-                return
-            }
-            guard self.presentedViewController == nil else { return }
-            t.invalidate()
-            self.sheetWatch = nil
-            self.wakeAfterSheet()
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        sheetWatch = timer
-    }
-
     // Makes WebKit draw the page again after Apple's sheet (#166, #173).
     //  1. "The app came to the front" for the web view's window scene — the
     //     signal WebKit (ApplicationStateTracker) unfreezes a page on. ONLY
@@ -1266,12 +1069,7 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
                 self.view.layoutIfNeeded()
             }
         }
-        // #373: never a transform on <html>. This used to set a 3D transform
-        // there and clear it two animation frames later — an undrawn page runs
-        // no frames, so it stayed, and every position: fixed screen (the
-        // full-screen chat) was pushed off the screen: the blank screen after
-        // the second video. Only ever clears one left by an older build.
-        wv.evaluateJavaScript("document.documentElement.style.removeProperty('transform')")
+        wv.evaluateJavaScript("(function(){var s=document.documentElement.style;s.transform='translateZ(0)';requestAnimationFrame(function(){requestAnimationFrame(function(){s.transform='';});});})()")
     }
 
     // Apple's Manage Subscriptions sheet has closed (#166) — usually after a
@@ -1355,21 +1153,11 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
         navigationsSinceSheet += 1
     }
 
-    // #366: iOS ended the page's process (memory). Reloading the SAME web
-    // view could stay white until the app was force-quit (WebKit bug
-    // reports; Apple forums). Always a brand-new web view on the last page
-    // they were on — what force-quitting did, without quitting. During a
-    // purchase the purchase flow's own recovery handles it.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        PurchaseTrace.log("page process ended by iOS: fresh web view on \(lastGoodURL?.path ?? "/") (#366)")
-        guard webView === self.webView else { return }
-        if purchaseCover != nil || purchaseSheetOpen {
-            view.bringSubviewToFront(spinner)
-            spinner.startAnimating()
-            loadSite(currentSitePage(webView) ?? lastGoodURL)
-            return
-        }
-        rebuildWebView()
+        view.bringSubviewToFront(spinner)
+        spinner.startAnimating()
+        // Back on the page they were on, not the front page (#161).
+        loadSite(currentSitePage(webView))
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {

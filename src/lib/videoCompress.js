@@ -15,17 +15,6 @@ const SKIP_BELOW_BYTES = 8 * 1024 * 1024; // already quick to upload as it is
 const TARGET_MAX_DIM = 960;
 const TARGET_BITRATE = 2_000_000; // ~2 Mbps — plenty for reviewing exercise form
 
-import { loadMediabunny } from "./optionalImport";
-
-// #356: worth re-encoding only when the clip is clearly above the target
-// bitrate (else the result is thrown away after all that work). Unknown
-// duration → try, as before.
-export function worthCompressing(bytes, durationSec) {
-  if (!(durationSec > 0)) return true;
-  return (bytes * 8) / durationSec > TARGET_BITRATE * 1.4;
-}
-import { fastStartByReference } from "./mp4FastStart";
-
 function pickMimeType() {
   if (typeof MediaRecorder === "undefined") return null;
   const candidates = ["video/mp4;codecs=h264", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
@@ -43,26 +32,13 @@ function pickMimeType() {
 // `undefined` when this device can't do it, so the playback path is tried.
 async function fastCompress(file, onProgress) {
   if (typeof window === "undefined" || typeof window.VideoEncoder === "undefined" || typeof window.VideoDecoder === "undefined") return undefined;
-  let mb;
-  try {
-    mb = await loadMediabunny();
-  } catch {
-    // #350: the compressor's file isn't there (a saved copy from an older
-    // release). Never reload the app under the person: send the clip as it
-    // is (the size limit still applies), not the slow playback path.
-    return file;
-  }
   let input;
   try {
+    const mb = await import("mediabunny");
     const mp4 = await mb.canEncodeVideo("avc", { width: TARGET_MAX_DIM, height: 540, bitrate: TARGET_BITRATE });
     const codec = mp4 ? "avc" : (await mb.canEncodeVideo("vp9", { width: TARGET_MAX_DIM, height: 540, bitrate: TARGET_BITRATE })) ? "vp9" : null;
     if (!codec) return undefined;
     input = new mb.Input({ source: new mb.BlobSource(file), formats: mb.ALL_FORMATS });
-    // #356: a clip already at (or near) the target bitrate can't come out
-    // meaningfully smaller — send it now instead of re-encoding the whole
-    // clip only to throw the result away (the 85% rule below).
-    const duration = await input.computeDuration().catch(() => 0);
-    if (!worthCompressing(file.size, duration)) return file;
     const output = new mb.Output({
       format: mp4 ? new mb.Mp4OutputFormat({ fastStart: "in-memory" }) : new mb.WebMOutputFormat(),
       target: new mb.BufferTarget(),
@@ -79,11 +55,12 @@ async function fastCompress(file, onProgress) {
     });
     if (!conversion.isValid || conversion.discardedTracks.some((d) => d.track.type === "video")) return undefined;
     conversion.onProgress = (p) => onProgress?.(Math.min(0.3, p * 0.3));
+    const duration = await input.computeDuration().catch(() => 120);
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
       conversion.cancel().catch(() => {});
-    }, 30_000 + (duration || 120) * 1500);
+    }, 30_000 + duration * 1500);
     try {
       await conversion.execute();
     } catch (err) {
@@ -247,24 +224,20 @@ const FASTSTART_MAX_BYTES = 250 * 1024 * 1024;
 export async function ensureFastStart(file) {
   if (!/^video\/(mp4|quicktime)$/.test(file?.type || "") || file.size > FASTSTART_MAX_BYTES) return file;
   if (!(await moovAfterData(file))) return file;
-  // #352: moves only the index, by reference — never the clip in memory.
-  return (await fastStartByReference(file)) || file;
-}
-
-// #352: on an iPhone / iPad, iOS has already converted and compressed a clip
-// picked from the library (the "preparing" circle) — the same file apps like
-// Trainerize send. Re-encoding it again in the page held the clip in memory
-// and the web view went white on the second upload, so iOS clips are sent as
-// iOS prepared them.
-export function iosPreparesVideos(win = typeof window !== "undefined" ? window : null) {
+  let input;
   try {
-    if (!win) return false;
-    if (win.webkit?.messageHandlers?.apexTheme) return true; // the APEX iPhone app
-    const nav = win.navigator || {};
-    const ua = nav.userAgent || "";
-    if (/iPhone|iPad|iPod/.test(ua)) return true;
-    return /Macintosh/.test(ua) && (nav.maxTouchPoints || 0) > 1; // iPadOS Safari
+    const mb = await import("mediabunny");
+    input = new mb.Input({ source: new mb.BlobSource(file), formats: mb.ALL_FORMATS });
+    const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: "in-memory" }), target: new mb.BufferTarget() });
+    // No video/audio options: tracks are copied as they are, not re-encoded.
+    const conversion = await mb.Conversion.init({ input, output });
+    if (!conversion.isValid || conversion.discardedTracks.length) return file;
+    await conversion.execute();
+    const name = file.name.replace(/\.[^.]+$/, "") + ".mp4";
+    return new File([output.target.buffer], name, { type: "video/mp4" });
   } catch {
-    return false;
+    return file;
+  } finally {
+    input?.dispose?.();
   }
 }

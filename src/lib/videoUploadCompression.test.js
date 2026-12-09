@@ -9,7 +9,7 @@ const mb = vi.hoisted(() => ({ result: null, valid: true, discarded: [], execute
 vi.mock("mediabunny", () => {
   class Input {
     computeDuration() {
-      return Promise.resolve(10); // #356: a real phone clip's bitrate (12MB over 10s ≈ 10 Mbps)
+      return Promise.resolve(120);
     }
     dispose() {}
   }
@@ -111,7 +111,6 @@ describe("uploadMessageVideo size limit", () => {
         return out;
       },
       ensureFastStart: async (file) => file, // #129: re-packaging only, size unchanged
-      iosPreparesVideos: () => false, // #352: a browser, not an iPhone
     }));
     const put = vi.fn();
     vi.doMock("firebase/storage", () => ({
