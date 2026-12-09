@@ -92,7 +92,7 @@ describe("native upload (#363)", () => {
     expect(Buffer.from(fake.assembled(session)).equals(Buffer.from(data))).toBe(true);
   });
 
-  it("'ready' gives the upload manager a reference, never the bytes, and it is never written to the phone's storage", async () => {
+  it("'ready' gives the upload manager a reference, never the bytes", async () => {
     const posts = [];
     const win = { File, Blob, atob: (s) => Buffer.from(s, "base64").toString("binary"), webkit: { messageHandlers: { apexMedia: { postMessage: (b) => posts.push(b) } } } };
     const store = memoryUploadStore();
@@ -123,7 +123,8 @@ describe("native upload (#363)", () => {
     expect(uploaded[0]).toMatchObject({ nativeRef: true, nativeId: "nv1", size: 50 * 1024 * 1024, type: "video/mp4" });
     expect(uploaded[0] instanceof Blob).toBe(false);
     expect(sent).toHaveLength(1);
-    expect((await store.list("client-a")).filter((x) => x.blob)).toHaveLength(0);
+    // #365: kept on the phone as the reference only (a few bytes), never the clip.
+    for (const rec of await store.list("client-a")) if (rec.blob) expect(rec.blob instanceof Blob).toBe(false);
   });
 
   it("the phone's upload request: progress, answer, stop", async () => {
