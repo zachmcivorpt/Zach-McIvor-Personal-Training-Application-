@@ -19,8 +19,10 @@ import UniformTypeIdentifiers
 // Page → here:  window.webkit.messageHandlers.apexMedia.postMessage({ action: "pickVideos", requestId, limit })
 //               window.webkit.messageHandlers.apexMedia.postMessage({ action: "cancel", id })
 // Here → page:  window.__apexNativeMedia.event({ type: "picked" | "meta" | "progress" | "failed" | "cancelled", ... })
-//               window.__apexNativeMedia.chunk(id, index, count, data, name, type, size)  (returns true to carry on)
-final class MediaBridge: NSObject, PHPickerViewControllerDelegate {
+//               (#363) { type: "ready", id, name, mime, size } — the file stays here;
+//               { action: "upload", id, uploadId, url, headers, offset } uploads it from
+//               the file → "uploadProgress" / "uploaded" / "uploadFailed"; "release" deletes it.
+final class MediaBridge: NSObject, PHPickerViewControllerDelegate, URLSessionDataDelegate {
     static let shared = MediaBridge()
     static let chunkBytes = 768 * 1024
     static let maxItems = 5
@@ -36,6 +38,20 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate {
     private var exportId: String?
     private var sweptTemp = false
 
+    // #363: the prepared file stays HERE and is uploaded from here
+    // (URLSession, straight from the file): the page never holds the clip.
+    // Handing it to the page in pieces (#360) put the whole video in the web
+    // page's memory and iOS killed the page — the white screen.
+    private var readyFiles = [String: URL]()          // native id → prepared file
+    private var uploads = [Int: UploadState]()        // task id → upload
+    private lazy var session: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 120
+        config.timeoutIntervalForResource = 60 * 60 * 4
+        config.waitsForConnectivity = false
+        return URLSession(configuration: config, delegate: self, delegateQueue: nil)
+    }()
+
     func handle(_ body: [String: Any]) {
         let action = (body["action"] as? String) ?? ""
         if action == "pickVideos" {
@@ -45,6 +61,14 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate {
         } else if action == "cancel", let id = body["id"] as? String {
             markCancelled(id)
             if exportId == id { export?.cancelExport() }
+            stopUploads(nativeId: id)
+            release(id)
+        } else if action == "upload" {
+            startUpload(body)
+        } else if action == "stopUpload", let uploadId = body["uploadId"] as? String {
+            stopUpload(uploadId: uploadId)
+        } else if action == "release", let id = body["id"] as? String {
+            release(id)
         }
     }
 
@@ -147,11 +171,10 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate {
         transcode(id: id, asset: asset, source: source) { [weak self] compact in
             guard let self = self else { return }
             let send: (URL?) -> Void = { smaller in
-                self.deliver(id: id, file: smaller ?? source) {
-                    try? FileManager.default.removeItem(at: source)
-                    if let smaller = smaller { try? FileManager.default.removeItem(at: smaller) }
-                    done()
-                }
+                // The file that goes is kept until the page releases it.
+                if smaller != nil { try? FileManager.default.removeItem(at: source) }
+                self.announceReady(id: id, file: smaller ?? source)
+                done()
             }
             if let compact = compact {
                 send(compact)
@@ -386,62 +409,160 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate {
         }
     }
 
-    // MARK: Handing the file to the page
+    // MARK: Handing the file to the page (#363: by name, never its bytes)
 
-    private func deliver(id: String, file: URL, done: @escaping () -> Void) {
+    private func announceReady(id: String, file: URL) {
         if isCancelled(id) {
-            done()
+            try? FileManager.default.removeItem(at: file)
             return
         }
-        guard let handle = try? FileHandle(forReadingFrom: file), let total = MediaBridge.size(of: file), total > 0 else {
+        guard let total = MediaBridge.size(of: file), total > 0 else {
+            try? FileManager.default.removeItem(at: file)
             fail(id, "That video couldn't be prepared — please try again.")
-            done()
             return
         }
-        let chunk = Int64(MediaBridge.chunkBytes)
-        let count = Int((total + chunk - 1) / chunk)
         let ext = file.pathExtension.lowercased()
         let mime = ext == "mp4" ? "video/mp4" : (ext == "m4v" ? "video/x-m4v" : "video/quicktime")
         let name = "video-\(id).\(ext.isEmpty ? "mov" : ext)"
-        sendChunk(handle: handle, id: id, index: 0, count: count, name: name, mime: mime, total: total) {
-            handle.closeFile()
-            done()
+        lock.lock()
+        readyFiles[id] = file
+        lock.unlock()
+        send(["type": "ready", "id": id, "name": name, "mime": mime, "size": NSNumber(value: total)])
+    }
+
+    private func release(_ id: String) {
+        lock.lock()
+        let file = readyFiles.removeValue(forKey: id)
+        lock.unlock()
+        if let file = file {
+            work.async { try? FileManager.default.removeItem(at: file) }
         }
     }
 
-    private func sendChunk(handle: FileHandle, id: String, index: Int, count: Int, name: String, mime: String, total: Int64, done: @escaping () -> Void) {
+    // MARK: Uploading from the file (#363)
+
+    // Page → { action: "upload", id, uploadId, url, headers, offset }: one
+    // request of the Firebase Storage resumable protocol (the page started
+    // the session and sends the headers) — the file from `offset` to the end.
+    private func startUpload(_ body: [String: Any]) {
+        guard let id = body["id"] as? String, let uploadId = body["uploadId"] as? String else { return }
+        lock.lock()
+        let file = readyFiles[id]
+        lock.unlock()
+        guard let file = file, let total = MediaBridge.size(of: file),
+              let urlString = body["url"] as? String, let url = URL(string: urlString)
+        else {
+            send(["type": "uploadFailed", "uploadId": uploadId, "gone": true, "message": "That video is no longer on the phone — please choose it again."])
+            return
+        }
+        let offset = max(0, min(total, (body["offset"] as? NSNumber)?.int64Value ?? 0))
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        for (k, v) in (body["headers"] as? [String: Any]) ?? [:] {
+            request.setValue("\(v)", forHTTPHeaderField: k)
+        }
         work.async { [weak self] in
-            guard let self = self, !self.isCancelled(id) else {
-                done()
-                return
-            }
-            let data = handle.readData(ofLength: MediaBridge.chunkBytes).base64EncodedString()
-            DispatchQueue.main.async {
-                guard let wv = self.webView else {
-                    done()
+            guard let self = self else { return }
+            var from = file
+            var temp: URL?
+            if offset > 0 {
+                // The rest of the file, copied in small pieces (never all in memory).
+                let rest = FileManager.default.temporaryDirectory.appendingPathComponent("apex-send-\(uploadId).bin")
+                guard MediaBridge.copyTail(of: file, from: offset, to: rest) else {
+                    self.send(["type": "uploadFailed", "uploadId": uploadId, "message": "Couldn't read the video."])
                     return
                 }
-                let args: [String: Any] = [
-                    "id": id, "index": index, "count": count, "data": data,
-                    "name": name, "type": mime, "size": NSNumber(value: total),
-                ]
-                wv.callAsyncJavaScript(
-                    "return window.__apexNativeMedia ? window.__apexNativeMedia.chunk(id, index, count, data, name, type, size) : false",
-                    arguments: args, in: nil, in: .page
-                ) { result in
-                    var accepted = false
-                    if case .success(let value) = result {
-                        accepted = (value as? Bool) ?? ((value as? NSNumber)?.boolValue ?? false)
-                    }
-                    // Not taken (cancelled, or a new page): stop here.
-                    if accepted && index + 1 < count {
-                        self.sendChunk(handle: handle, id: id, index: index + 1, count: count, name: name, mime: mime, total: total, done: done)
-                    } else {
-                        done()
-                    }
-                }
+                from = rest
+                temp = rest
             }
+            let task = self.session.uploadTask(with: request, fromFile: from)
+            self.lock.lock()
+            self.uploads[task.taskIdentifier] = UploadState(uploadId: uploadId, nativeId: id, temp: temp)
+            self.lock.unlock()
+            task.resume()
         }
+    }
+
+    private func stopUpload(uploadId: String) {
+        session.getAllTasks { [weak self] tasks in
+            guard let self = self else { return }
+            self.lock.lock()
+            let ids = self.uploads.filter { $0.value.uploadId == uploadId }.map { $0.key }
+            self.lock.unlock()
+            for t in tasks where ids.contains(t.taskIdentifier) { t.cancel() }
+        }
+    }
+
+    private func stopUploads(nativeId: String) {
+        session.getAllTasks { [weak self] tasks in
+            guard let self = self else { return }
+            self.lock.lock()
+            let ids = self.uploads.filter { $0.value.nativeId == nativeId }.map { $0.key }
+            self.lock.unlock()
+            for t in tasks where ids.contains(t.taskIdentifier) { t.cancel() }
+        }
+    }
+
+    private static func copyTail(of file: URL, from offset: Int64, to dest: URL) -> Bool {
+        try? FileManager.default.removeItem(at: dest)
+        guard FileManager.default.createFile(atPath: dest.path, contents: nil),
+              let input = try? FileHandle(forReadingFrom: file),
+              let output = try? FileHandle(forWritingTo: dest)
+        else { return false }
+        defer {
+            input.closeFile()
+            output.closeFile()
+        }
+        input.seek(toFileOffset: UInt64(offset))
+        while true {
+            let ok: Bool = autoreleasepool {
+                let data = input.readData(ofLength: 4 * 1024 * 1024)
+                if data.isEmpty { return false }
+                output.write(data)
+                return true
+            }
+            if !ok { break }
+        }
+        return true
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
+        lock.lock()
+        guard let state = uploads[task.taskIdentifier] else {
+            lock.unlock()
+            return
+        }
+        let now = Date()
+        let due = now.timeIntervalSince(state.lastProgress) > 0.25 || totalBytesSent >= totalBytesExpectedToSend
+        if due { state.lastProgress = now }
+        lock.unlock()
+        if due {
+            send(["type": "uploadProgress", "uploadId": state.uploadId, "sent": NSNumber(value: totalBytesSent)])
+        }
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        lock.lock()
+        uploads[dataTask.taskIdentifier]?.body.append(data)
+        lock.unlock()
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        lock.lock()
+        let state = uploads.removeValue(forKey: task.taskIdentifier)
+        lock.unlock()
+        guard let state = state else { return }
+        if let temp = state.temp { try? FileManager.default.removeItem(at: temp) }
+        if let error = error {
+            let cancelled = (error as NSError).code == NSURLErrorCancelled
+            send(["type": "uploadFailed", "uploadId": state.uploadId, "aborted": cancelled, "message": error.localizedDescription])
+            return
+        }
+        let http = task.response as? HTTPURLResponse
+        let status = http?.statusCode ?? 0
+        let uploadStatus = (http?.value(forHTTPHeaderField: "X-Goog-Upload-Status")) ?? ""
+        let text = String(data: state.body, encoding: .utf8) ?? ""
+        send(["type": "uploaded", "uploadId": state.uploadId, "status": status, "uploadStatus": uploadStatus, "body": text])
     }
 
     // MARK: Helpers
@@ -485,7 +606,10 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate {
         work.async {
             let dir = FileManager.default.temporaryDirectory
             let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
-            for name in names where name.hasPrefix("apex-pick-") || name.hasPrefix("apex-send-") {
+            self.lock.lock()
+            let keep = Set(self.readyFiles.values.map { $0.lastPathComponent })
+            self.lock.unlock()
+            for name in names where (name.hasPrefix("apex-pick-") || name.hasPrefix("apex-send-")) && !keep.contains(name) {
                 try? FileManager.default.removeItem(at: dir.appendingPathComponent(name))
             }
         }
@@ -494,6 +618,19 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate {
 
 // Flags shared with the reader / writer queues (a class, so the closures
 // share one copy).
+private final class UploadState {
+    let uploadId: String
+    let nativeId: String
+    let temp: URL?
+    var body = Data()
+    var lastProgress = Date.distantPast
+    init(uploadId: String, nativeId: String, temp: URL?) {
+        self.uploadId = uploadId
+        self.nativeId = nativeId
+        self.temp = temp
+    }
+}
+
 private final class PumpState {
     var finished = false
     var lastProgress = Date.distantPast

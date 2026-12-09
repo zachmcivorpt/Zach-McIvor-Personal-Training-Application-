@@ -6,6 +6,8 @@ import { storage, auth } from "../firebase";
 import { prepareMessageAttachment, reportStorageRefused, STORAGE_REFUSED_MESSAGE } from "../storage";
 import { createUploadManager, useUploadJobs, useUploadSelect } from "./uploadManager";
 import { runResumableUpload, cancelSession, downloadUrlFor, uploadError } from "./resumableUpload";
+import { runNativeUpload } from "./nativeUpload";
+import { nativeMediaReceiver } from "./nativeMedia";
 import { idbUploadStore } from "./uploadStore";
 
 function bucketAndApp() {
@@ -57,6 +59,15 @@ let protocolBroken = false;
 
 async function firebaseUpload({ job, blob, session, onSession, onProgress, signal }) {
   const { bucket, appId } = bucketAndApp();
+  if (blob?.nativeRef) {
+    // #363: the iPhone app uploads its own file; the page only steers.
+    const native = nativeMediaReceiver();
+    if (!native) throw uploadError("bad", "That video is no longer on the phone — please choose it again.");
+    const { resource } = await runNativeUpload({ native, bucket, appId, path: job.path, ref: blob, metadata: job.metadata, getToken, session, onSession, onProgress, signal });
+    const url = downloadUrlFor(bucket, job.path, resource) || (await getDownloadURL(ref(storage, job.path)));
+    native.release(blob.nativeId);
+    return { url };
+  }
   if (!bucket || protocolBroken) return sdkUpload({ job, blob, signal, onProgress });
   try {
     const { resource } = await runResumableUpload({ bucket, appId, path: job.path, blob, metadata: job.metadata, getToken, session, onSession, onProgress, signal });
@@ -75,6 +86,7 @@ export const chatUploads = createUploadManager({
   prepare: (...args) => prepareMessageAttachment(...args),
   upload: firebaseUpload,
   cancelRemote: async (job) => {
+    if (job.nativeId) nativeMediaReceiver()?.release(job.nativeId);
     try {
       const { appId } = bucketAndApp();
       await cancelSession({ uploadUrl: job.uploadUrl, token: await getToken(false), appId });

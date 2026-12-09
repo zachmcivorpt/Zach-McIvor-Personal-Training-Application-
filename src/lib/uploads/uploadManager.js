@@ -195,7 +195,10 @@ export function createUploadManager(deps) {
         name: prepared.name,
         size: prepared.blob.size,
         attachmentExtra: { ...(prepared.attachmentExtra || {}), ...(job.attachmentExtra || {}) },
-        ephemeral: prepared.blob.size > PERSIST_MAX_BYTES,
+        // #363: a native file reference is never written to the phone's
+        // IndexedDB (it isn't a file; the phone holds it).
+        ephemeral: !!prepared.blob.nativeRef || prepared.blob.size > PERSIST_MAX_BYTES,
+        nativeId: prepared.blob.nativeId || null,
       });
       // #355: the upload never waits for the phone copy — it's saved
       // alongside (pump runs in finally, straight away).
@@ -368,6 +371,7 @@ export function createUploadManager(deps) {
       const r = run.get(id);
       const j = jobs.get(id);
       if (!r?.blob || !j) return null;
+      if (r.blob?.nativeRef) return null; // #363: no bytes in the page; the bubble uses the thumbnail
       if (!r.previewUrl) r.previewUrl = createObjectURL(r.blob);
       return r.previewUrl;
     },
@@ -513,7 +517,7 @@ export function createUploadManager(deps) {
     providePending(id, file) {
       const j = jobs.get(id);
       if (!j || !j.pending || j.status === "canceled") return false;
-      const next = set(id, { pending: false, name: file.name || j.name, size: file.size, dedupeKey: [j.clientId, j.from, j.kind, file.name || "", file.size].join("|") });
+      const next = set(id, { pending: false, ephemeral: !!file.nativeRef, nativeId: file.nativeId || null, name: file.name || j.name, size: file.size, dedupeKey: [j.clientId, j.from, j.kind, file.name || "", file.size].join("|") });
       rt(id).blob = file;
       prepChain = prepChain.then(() => (jobs.has(id) ? prepareJob(id, file, { durationSec: next.durationSec }) : null)).catch(() => {});
       return true;

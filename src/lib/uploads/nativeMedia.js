@@ -9,6 +9,13 @@
 // (the phone shrinking it) → the file in pieces (chunk) → the upload manager
 // uploads it like any other video (#354 / #355). Older app builds without the
 // bridge keep the <input type="file"> path.
+//
+// #363 (the white screen came back): from build 1.0.7 the phone keeps the
+// prepared file and says "ready" — the page gets a small reference
+// (`nativeRef`), never the clip's bytes, and the upload request itself is
+// made by the phone from the file (nativeUpload). Putting the whole clip in
+// the page's memory (the pieces, then the File) got the page killed by iOS:
+// white screen. The pieces path stays only for 1.0.6, which has no "ready".
 
 const DEFAULT_LIMIT = 5;
 
@@ -36,6 +43,7 @@ function decodeBase64(b64, win) {
 export function createNativeMediaReceiver(win = window) {
   const requests = new Map(); // requestId → { manager, clientId, from, text, extra, attachmentExtra, meta, onPicked }
   const items = new Map(); // native id → { manager, jobId, parts, received }
+  const uploads = new Map(); // uploadId → { resolve, reject, onProgress }
   let seq = 0;
 
   function jobGone(item) {
@@ -74,6 +82,18 @@ export function createNativeMediaReceiver(win = window) {
         requests.delete(e.requestId);
         return;
       }
+      if (e.type === "uploadProgress" || e.type === "uploaded" || e.type === "uploadFailed") {
+        const up = uploads.get(e.uploadId);
+        if (!up) return;
+        if (e.type === "uploadProgress") {
+          up.onProgress?.(Math.max(0, Number(e.sent) || 0));
+          return;
+        }
+        uploads.delete(e.uploadId);
+        if (e.type === "uploaded") up.resolve({ status: Number(e.status) || 0, uploadStatus: e.uploadStatus || "", text: e.body || "" });
+        else up.reject(nativeUploadError(e));
+        return;
+      }
       const item = items.get(e.id);
       if (!item) return;
       if (jobGone(item)) {
@@ -86,6 +106,11 @@ export function createNativeMediaReceiver(win = window) {
       } else if (e.type === "progress") {
         // The phone's shrinking is most of the wait; handing it over is the rest.
         item.manager.updatePending(item.jobId, { prepareProgress: 0.9 * Math.max(0, Math.min(1, Number(e.fraction) || 0)) });
+      } else if (e.type === "ready") {
+        // #363: the file stays on the phone; the job gets its reference.
+        items.delete(e.id);
+        const ref = nativeFileRef(e);
+        if (!item.manager.providePending(item.jobId, ref)) post(win, { action: "release", id: e.id });
       } else if (e.type === "failed") {
         item.manager.failPending(item.jobId, e.message);
         items.delete(e.id);
@@ -105,7 +130,10 @@ export function createNativeMediaReceiver(win = window) {
         return false;
       }
       try {
-        item.parts.push(decodeBase64(data || "", win));
+        // #363: each piece becomes a Blob at once (WebKit keeps Blob data
+        // out of the page), so the page never holds the clip twice (1.0.6).
+        const BlobCtor = win.Blob || Blob;
+        item.parts.push(new BlobCtor([decodeBase64(data || "", win)]));
       } catch {
         item.manager.failPending(item.jobId, "That video couldn't be prepared — please choose it again.");
         items.delete(id);
@@ -127,6 +155,43 @@ export function createNativeMediaReceiver(win = window) {
       return item.manager.providePending(item.jobId, file);
     },
 
+    // #363: one resumable-protocol request made by the phone from its file.
+    // → { status, uploadStatus, text } (any HTTP answer); rejects with an
+    // uploadErrorKind ("network" / "aborted" / "gone") when there was none.
+    upload({ nativeId, url, headers, offset = 0, onProgress, signal }) {
+      return new Promise((resolve, reject) => {
+        if (signal?.aborted) return reject(kindError("aborted", "Upload stopped."));
+        const uploadId = `u${Date.now().toString(36)}${++seq}`;
+        uploads.set(uploadId, {
+          onProgress,
+          resolve: (v) => {
+            signal?.removeEventListener?.("abort", onAbort);
+            resolve(v);
+          },
+          reject: (err) => {
+            signal?.removeEventListener?.("abort", onAbort);
+            reject(err);
+          },
+        });
+        function onAbort() {
+          if (!uploads.has(uploadId)) return;
+          uploads.delete(uploadId);
+          post(win, { action: "stopUpload", uploadId });
+          reject(kindError("aborted", "Upload stopped."));
+        }
+        signal?.addEventListener?.("abort", onAbort, { once: true });
+        const sent = post(win, { action: "upload", id: nativeId, uploadId, url, headers: stringHeaders(headers), offset });
+        if (!sent) {
+          uploads.delete(uploadId);
+          reject(kindError("network", "The phone couldn't start the upload."));
+        }
+      });
+    },
+
+    release(nativeId) {
+      if (nativeId) post(win, { action: "release", id: nativeId });
+    },
+
     // Opens the library. → false if the app can't (the caller uses <input>).
     pick({ manager, clientId, from, limit = DEFAULT_LIMIT, text, extra, attachmentExtra, meta, onPicked }) {
       const requestId = `r${Date.now().toString(36)}${++seq}`;
@@ -139,6 +204,41 @@ export function createNativeMediaReceiver(win = window) {
     },
   };
   return receiver;
+}
+
+function kindError(kind, message) {
+  const err = new Error(message);
+  err.uploadErrorKind = kind;
+  return err;
+}
+
+function nativeUploadError(e) {
+  if (e.aborted) return kindError("aborted", "Upload stopped.");
+  // The file is no longer on the phone (app closed): it can't be retried.
+  if (e.gone) return kindError("bad", e.message || "That video is no longer on the phone — please choose it again.");
+  return kindError("network", e.message || "No connection.");
+}
+
+function stringHeaders(h = {}) {
+  const out = {};
+  for (const [k, v] of Object.entries(h)) if (v != null) out[k] = String(v);
+  return out;
+}
+
+// What the upload manager holds for a native file: its size / type / name,
+// never its bytes. Not a Blob — nothing may read or slice it in the page.
+export function nativeFileRef(e) {
+  return {
+    nativeRef: true,
+    nativeId: e.id,
+    name: e.name || "video.mp4",
+    type: e.mime || "video/mp4",
+    size: Math.max(0, Number(e.size) || 0),
+  };
+}
+
+export function isNativeFileRef(b) {
+  return !!b?.nativeRef;
 }
 
 let installed = null;
@@ -154,4 +254,10 @@ function receiverFor(win) {
 export function pickVideosNatively(opts, win = typeof window === "undefined" ? null : window) {
   if (!nativeMediaAvailable(win)) return false;
   return receiverFor(win).pick(opts);
+}
+
+// #363: the receiver for this page (installed for any native pick).
+export function nativeMediaReceiver(win = typeof window === "undefined" ? null : window) {
+  if (!nativeMediaAvailable(win)) return null;
+  return receiverFor(win);
 }
