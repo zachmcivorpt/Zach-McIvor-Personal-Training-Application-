@@ -1059,15 +1059,25 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
     // undrawn, white in light mode. When any sheet presented from this screen
     // closes, wake WebKit (now, 0.5 s and 1.5 s later). Only a wake, never a
     // reload or a new web view: an upload may be running on the page.
+    // #362: only when a sheet was really up. WebKit itself calls dismiss on
+    // this screen with nothing presented (tapping fields, menus); each call
+    // nudged the page's height three times — the whole app jumped about.
     override func dismiss(animated flag: Bool, completion: (() -> Void)? = nil) {
+        let hadSheet = presentedViewController != nil
         super.dismiss(animated: flag) { [weak self] in
             completion?()
-            self?.wakeAfterSheet()
+            if hadSheet { self?.wakeAfterSheet() }
         }
     }
 
+    // One wake per sheet closing (#362): dismiss and the #358 watch both
+    // see the same close.
+    private var lastSheetWake: Date?
+
     private func wakeAfterSheet() {
         guard purchaseCover == nil, !purchaseSheetOpen else { return }
+        if let last = lastSheetWake, Date().timeIntervalSince(last) < 2 { return }
+        lastSheetWake = Date()
         wakeWebKit()
         for delay in [0.5, 1.5] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in

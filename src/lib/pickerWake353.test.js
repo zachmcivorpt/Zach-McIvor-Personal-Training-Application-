@@ -39,3 +39,11 @@ describe("#358 the wake runs however the photo library closes", () => {
     expect(watch).not.toMatch(/rebuildWebView|reattachWebView|loadSite|reload\(/);
   });
 });
+
+describe("#362 the wake never runs without a sheet, and once per close", () => {
+  it("dismiss wakes only if a sheet was presented; repeat wakes within 2 s are dropped", () => {
+    expect(body).toMatch(/let hadSheet = presentedViewController != nil/);
+    expect(body).toMatch(/if hadSheet \{ self\?\.wakeAfterSheet\(\) \}/);
+    expect(body).toMatch(/timeIntervalSince\(last\) < 2/);
+  });
+});

@@ -141,12 +141,185 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate {
             done()
             return
         }
-        exportSmaller(id: id, asset: asset, source: source) { [weak self] smaller in
+        // #362: 720p H.264 at a set bitrate first (a 145 MB clip went out
+        // almost whole with the preset alone); the preset, then the clip as
+        // it is, only if that fails.
+        transcode(id: id, asset: asset, source: source) { [weak self] compact in
             guard let self = self else { return }
-            self.deliver(id: id, file: smaller ?? source) {
-                try? FileManager.default.removeItem(at: source)
-                if let smaller = smaller { try? FileManager.default.removeItem(at: smaller) }
-                done()
+            let send: (URL?) -> Void = { smaller in
+                self.deliver(id: id, file: smaller ?? source) {
+                    try? FileManager.default.removeItem(at: source)
+                    if let smaller = smaller { try? FileManager.default.removeItem(at: smaller) }
+                    done()
+                }
+            }
+            if let compact = compact {
+                send(compact)
+            } else if self.isCancelled(id) {
+                send(nil)
+            } else {
+                self.exportSmaller(id: id, asset: asset, source: source, done: send)
+            }
+        }
+    }
+
+    static let targetLongSide: CGFloat = 1280
+    static let videoBitrate = 2_500_000
+    static let audioBitrate = 96_000
+
+    private static func even(_ v: CGFloat) -> Int {
+        return max(2, Int((v / 2).rounded()) * 2)
+    }
+
+    // Reads the clip and writes it again at 720p (long side), H.264 2.5 Mbps,
+    // AAC stereo 96 kbps, index at the front — on the phone's video hardware.
+    // Hands back nil if anything fails or the result isn't smaller.
+    private func transcode(id: String, asset: AVAsset, source: URL, done: @escaping (URL?) -> Void) {
+        guard let video = asset.tracks(withMediaType: .video).first else {
+            done(nil)
+            return
+        }
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("apex-send-\(id).mp4")
+        try? FileManager.default.removeItem(at: out)
+        let reader: AVAssetReader
+        let writer: AVAssetWriter
+        do {
+            reader = try AVAssetReader(asset: asset)
+            writer = try AVAssetWriter(outputURL: out, fileType: .mp4)
+        } catch {
+            done(nil)
+            return
+        }
+        writer.shouldOptimizeForNetworkUse = true
+
+        let natural = video.naturalSize
+        let longSide = max(natural.width, natural.height)
+        guard longSide > 0 else {
+            done(nil)
+            return
+        }
+        let scale = min(1, MediaBridge.targetLongSide / longSide)
+        let width = MediaBridge.even(natural.width * scale)
+        let height = MediaBridge.even(natural.height * scale)
+        let fps = video.nominalFrameRate > 0 ? Int(video.nominalFrameRate.rounded()) : 30
+
+        let videoOutput = AVAssetReaderTrackOutput(track: video, outputSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange),
+        ])
+        videoOutput.alwaysCopiesSampleData = false
+        let compression: [String: Any] = [
+            AVVideoAverageBitRateKey: MediaBridge.videoBitrate,
+            AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+            AVVideoMaxKeyFrameIntervalKey: max(1, fps * 2),
+        ]
+        let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: width,
+            AVVideoHeightKey: height,
+            AVVideoScalingModeKey: AVVideoScalingModeResizeAspectFill,
+            AVVideoCompressionPropertiesKey: compression,
+        ])
+        videoInput.expectsMediaDataInRealTime = false
+        videoInput.transform = video.preferredTransform
+        guard reader.canAdd(videoOutput), writer.canAdd(videoInput) else {
+            done(nil)
+            return
+        }
+        reader.add(videoOutput)
+        writer.add(videoInput)
+
+        var layout = AudioChannelLayout()
+        layout.mChannelLayoutTag = kAudioChannelLayoutTag_Stereo
+        let layoutData = Data(bytes: &layout, count: MemoryLayout<AudioChannelLayout>.size)
+        var audioOutput: AVAssetReaderTrackOutput?
+        var audioInput: AVAssetWriterInput?
+        if let audio = asset.tracks(withMediaType: .audio).first {
+            let readSettings: [String: Any] = [
+                AVFormatIDKey: kAudioFormatLinearPCM,
+                AVSampleRateKey: 44100,
+                AVNumberOfChannelsKey: 2,
+                AVChannelLayoutKey: layoutData,
+                AVLinearPCMBitDepthKey: 16,
+                AVLinearPCMIsFloatKey: false,
+                AVLinearPCMIsBigEndianKey: false,
+                AVLinearPCMIsNonInterleaved: false,
+            ]
+            let writeSettings: [String: Any] = [
+                AVFormatIDKey: kAudioFormatMPEG4AAC,
+                AVSampleRateKey: 44100,
+                AVNumberOfChannelsKey: 2,
+                AVChannelLayoutKey: layoutData,
+                AVEncoderBitRateKey: MediaBridge.audioBitrate,
+            ]
+            let o = AVAssetReaderTrackOutput(track: audio, outputSettings: readSettings)
+            let i = AVAssetWriterInput(mediaType: .audio, outputSettings: writeSettings)
+            i.expectsMediaDataInRealTime = false
+            if reader.canAdd(o) && writer.canAdd(i) {
+                reader.add(o)
+                writer.add(i)
+                audioOutput = o
+                audioInput = i
+            }
+        }
+
+        guard reader.startReading(), writer.startWriting() else {
+            reader.cancelReading()
+            writer.cancelWriting()
+            try? FileManager.default.removeItem(at: out)
+            done(nil)
+            return
+        }
+        writer.startSession(atSourceTime: .zero)
+
+        let seconds = CMTimeGetSeconds(asset.duration)
+        let group = DispatchGroup()
+        let progress = PumpState()
+        let pump: (AVAssetWriterInput, AVAssetReaderOutput, Bool) -> Void = { [weak self] input, output, isVideo in
+            group.enter()
+            let state = PumpState()
+            let queue = DispatchQueue(label: isVideo ? "apex.media.video" : "apex.media.audio")
+            input.requestMediaDataWhenReady(on: queue) {
+                guard !state.finished else { return }
+                while input.isReadyForMoreMediaData {
+                    let stop = (self?.isCancelled(id) ?? true) || reader.status != .reading || writer.status != .writing
+                    let buffer = stop ? nil : output.copyNextSampleBuffer()
+                    guard let sample = buffer, input.append(sample) else {
+                        state.finished = true
+                        input.markAsFinished()
+                        group.leave()
+                        return
+                    }
+                    if isVideo, seconds > 0, Date().timeIntervalSince(progress.lastProgress) > 0.25 {
+                        progress.lastProgress = Date()
+                        let at = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sample))
+                        self?.send(["type": "progress", "id": id, "fraction": max(0, min(1, at / seconds))])
+                    }
+                }
+            }
+        }
+        pump(videoInput, videoOutput, true)
+        if let i = audioInput, let o = audioOutput { pump(i, o, false) }
+
+        group.notify(queue: work) { [weak self] in
+            let cancelled = self?.isCancelled(id) ?? true
+            if cancelled || reader.status == .failed || writer.status == .failed {
+                reader.cancelReading()
+                writer.cancelWriting()
+                try? FileManager.default.removeItem(at: out)
+                done(nil)
+                return
+            }
+            writer.finishWriting {
+                var keep = writer.status == .completed
+                if keep, let outSize = MediaBridge.size(of: out), let sourceSize = MediaBridge.size(of: source), outSize >= sourceSize {
+                    keep = false
+                }
+                if keep {
+                    done(out)
+                } else {
+                    try? FileManager.default.removeItem(at: out)
+                    done(nil)
+                }
             }
         }
     }
@@ -317,4 +490,11 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate {
             }
         }
     }
+}
+
+// Flags shared with the reader / writer queues (a class, so the closures
+// share one copy).
+private final class PumpState {
+    var finished = false
+    var lastProgress = Date.distantPast
 }
