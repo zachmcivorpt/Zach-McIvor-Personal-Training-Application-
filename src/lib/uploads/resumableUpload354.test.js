@@ -117,14 +117,14 @@ describe("runResumableUpload (#354)", () => {
     await expect(p).rejects.toMatchObject({ uploadErrorKind: "aborted" });
   });
 
-  it("chunk sizes stay whole 256 KB units between 256 KB and 16 MB", () => {
+  it("chunk sizes stay whole 256 KB units between 256 KB and 64 MB", () => {
     let c = 2 * 1024 * KB;
     c = nextChunkSize(c, { ok: true, ms: 1000 });
     expect(c).toBe(4 * 1024 * KB);
     c = nextChunkSize(c, { ok: false });
     expect(c).toBe(2 * 1024 * KB);
     expect(nextChunkSize(CHUNK_UNIT, { ok: false })).toBe(CHUNK_UNIT);
-    expect(nextChunkSize(16 * 1024 * KB, { ok: true, ms: 100 })).toBe(16 * 1024 * KB);
+    expect(nextChunkSize(64 * 1024 * KB, { ok: true, ms: 100 })).toBe(64 * 1024 * KB);
     expect(nextChunkSize(CHUNK_UNIT * 3, { ok: false }) % CHUNK_UNIT).toBe(0);
   });
 });

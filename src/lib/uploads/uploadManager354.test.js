@@ -188,16 +188,36 @@ describe("upload manager (#354)", () => {
     expect(h.sent).toHaveLength(0);
   });
 
-  it("several at once: at most 2 upload together, the rest queue", async () => {
+  it("several at once (#355): ONE video at a time at full speed, a photo goes alongside, the next video starts as soon as one is sent", async () => {
     const h = harness();
     await flush();
     const ids = [1, 2, 3].map((n) => h.m.enqueue({ kind: "video", clientId: "client-a", from: "client", file: file(`c${n}.mp4`) }));
+    const photo = h.m.enqueue({ kind: "image", clientId: "client-a", from: "client", file: new File([new Uint8Array(50)], "p.jpg", { type: "image/jpeg" }) });
     await flush();
-    expect(ids.map((id) => status(h.m, id))).toEqual(["uploading", "uploading", "queued"]);
+    expect(ids.map((id) => status(h.m, id))).toEqual(["uploading", "queued", "queued"]);
+    expect(status(h.m, photo)).toBe("uploading");
     expect(MAX_CONCURRENT).toBe(2);
     h.attempts[0].resolve({ url: "u1" });
     await flush();
-    expect(status(h.m, ids[2])).toBe("uploading");
+    expect(ids.map((id) => status(h.m, id))).toEqual(["done", "uploading", "queued"]);
+  });
+
+  it("#355: the upload starts without waiting for the phone copy of the file", async () => {
+    let releaseWrite;
+    const base = memoryUploadStore();
+    const store = { ...base, put: (r) => (r.blob ? new Promise((res) => (releaseWrite = () => res(base.put(r)))) : base.put(r)) };
+    const h = harness({ store });
+    await flush();
+    const id = h.m.enqueue({ kind: "video", clientId: "client-a", from: "client", file: file() });
+    await flush();
+    expect(status(h.m, id)).toBe("uploading"); // the phone write is still pending
+    expect(releaseWrite).toBeTypeOf("function");
+    h.attempts[0].resolve({ url: "u" });
+    await flush();
+    releaseWrite();
+    await flush();
+    // sent before its phone copy landed: never written back (no re-send at next sign-in)
+    expect((await base.list("client-a")).length).toBe(0);
   });
 
   it("a closed app / reload: the next open restores the job from the phone and resumes its session", async () => {

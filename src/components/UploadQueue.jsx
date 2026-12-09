@@ -5,7 +5,8 @@
 // Resume / Cancel (Cancel asks first). The list comes from the upload
 // manager, so leaving the chat (or the app) and coming back shows the same
 // uploads, still going.
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
+import { useUploadJobs } from "../lib/uploads/uploadManager";
 import { Pause, Play, X, RotateCw, FileText, Mic, Film, Image as ImageIcon } from "lucide-react";
 import { MEASURE_BLUE } from "../theme";
 
@@ -30,8 +31,10 @@ export function uploadStatusLine(job) {
     case "preparing":
       return job.prepareProgress > 0 ? `Preparing ${noun.toLowerCase()} · ${Math.round(job.prepareProgress * 100)}%` : `Preparing ${noun.toLowerCase()}…`;
     case "queued":
-      return job.bytesSent > 0 ? "Carrying on from where it stopped…" : "Waiting to upload…";
+      if (job.bytesSent > 0) return "Carrying on from where it stopped…";
+      return job.kind === "video" ? "Next in line — starts when the one above is done" : "Waiting to upload…";
     case "uploading": {
+      if (!(job.bytesSent > 0)) return "Starting upload…";
       const pct = job.size ? Math.floor((job.bytesSent / job.size) * 100) : 0;
       const bits = [`${pct}%`, `${formatBytes(job.bytesSent)} of ${formatBytes(job.size)}`];
       if (job.speed) bits.push(`${formatBytes(job.speed)}/s`);
@@ -53,16 +56,10 @@ export function uploadStatusLine(job) {
 }
 
 function Preview({ manager, job, dark }) {
-  const url = job.kind === "video" || job.kind === "image" ? manager.previewUrl(job.id) : null;
+  const url = job.kind === "image" ? manager.previewUrl(job.id) : null;
   const box = `w-14 h-14 rounded-[10px] shrink-0 overflow-hidden flex items-center justify-center ${dark ? "bg-white/[0.08] text-white/70" : "bg-black/[0.06] text-black/60"}`;
-  if (url && job.kind === "video") {
-    return (
-      <div className={`${box} relative bg-black`}>
-        <video src={`${url}#t=0.001`} muted playsInline preload="metadata" className="w-full h-full object-cover" />
-        <Film size={13} className="absolute bottom-1 right-1 text-white drop-shadow" />
-      </div>
-    );
-  }
+  // #355: never a live <video> for a clip on its way — three of them
+  // decoding at once (on top of the upload) whitened the iPhone page.
   if (url && job.kind === "image") {
     return (
       <div className={box}>
@@ -163,4 +160,13 @@ export default function UploadQueue({ manager, jobs, dark }) {
       ))}
     </div>
   );
+}
+
+// #355: the thread's uploads, subscribed HERE — so only these bubbles
+// re-render as an upload moves, never the whole chat (every message and
+// video player) several times a second.
+export function ThreadUploadQueue({ manager, clientId, from, dark }) {
+  const all = useUploadJobs(manager);
+  const jobs = useMemo(() => all.filter((j) => j.clientId === clientId && j.from === from && j.status !== "done"), [all, clientId, from]);
+  return <UploadQueue manager={manager} jobs={jobs} dark={dark} />;
 }

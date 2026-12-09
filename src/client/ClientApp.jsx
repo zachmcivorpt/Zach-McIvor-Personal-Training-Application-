@@ -72,8 +72,9 @@ import {
   ListChecks,
 } from "lucide-react";
 import { enablePush, disablePush, pushSupported, isNativeApp } from "../lib/push";
-import { chatUploads, useThreadUploads, useAllUploads } from "../lib/uploads/chatUploads";
-import UploadQueue, { uploadStatusLine } from "../components/UploadQueue";
+import { chatUploads, useThreadUploadCount } from "../lib/uploads/chatUploads";
+import { useUploadSelect } from "../lib/uploads/uploadManager";
+import { ThreadUploadQueue, uploadStatusLine } from "../components/UploadQueue";
 import {
   LineChart,
   Line,
@@ -3130,13 +3131,14 @@ export function WorkoutSession({
   // #354: the upload runs in the upload manager, so it keeps going (and
   // resumes after a reload) whatever this screen does; each exercise shows
   // its latest form-check job's status.
-  const allUploads = useAllUploads();
   // "Sent" only for videos sent from this workout screen (as before): a
   // finished job from an earlier workout never shows here.
   const [formChecksSince] = useState(() => Date.now());
-  const formCheckStatus = useMemo(() => {
+  // #355: a string worked out from the form-check jobs only, so this screen
+  // re-renders when a form check moves — never on a chat upload's ticks.
+  const formCheckKey = useUploadSelect(chatUploads, (all) => {
     const out = {};
-    for (const j of allUploads) {
+    for (const j of all) {
       const exId = j.meta?.formCheckExerciseId;
       if (!exId || j.clientId !== clientId) continue;
       if (j.status === "done" && j.createdAt < formChecksSince) continue;
@@ -3150,8 +3152,9 @@ export function WorkoutSession({
         permanent: !!j.permanent,
       };
     }
-    return out;
-  }, [allUploads, clientId, formChecksSince]);
+    return JSON.stringify(out);
+  });
+  const formCheckStatus = useMemo(() => JSON.parse(formCheckKey), [formCheckKey]);
 
   function startFormCheck(exMeta, exerciseName, rows) {
     formCheckTargetRef.current = { exerciseId: exMeta.exerciseId, exerciseName, ...formCheckSet(rows) };
@@ -8363,7 +8366,7 @@ export function MessagesSheet({ open, onClose, user, thread, onSend, coachName }
   const [uploadError, setUploadError] = useState("");
   // #354: attachments go through the upload manager (keeps going if the
   // chat is closed, resumes after a reload, several at once).
-  const uploads = useThreadUploads(user.id, "client");
+  const uploadCount = useThreadUploadCount(user.id, "client");
   // Voice notes: the mic takes the Send button's place while the box is empty.
   const recorder = useVoiceRecorder();
   const canRecord = voiceNotesSupported();
@@ -8388,7 +8391,7 @@ export function MessagesSheet({ open, onClose, user, thread, onSend, coachName }
   const listRef = useRef(null);
   const pageRef = useRef(null);
   const pullRef = useRef(null);
-  const stickToBottom = useStickToBottom(listRef, [open, thread.length, uploads.length]);
+  const stickToBottom = useStickToBottom(listRef, [open, thread.length, uploadCount]);
   const viewport = useVisibleViewport();
   // Opening the chat always starts at the newest message.
   useEffect(() => {
@@ -8542,7 +8545,7 @@ export function MessagesSheet({ open, onClose, user, thread, onSend, coachName }
             </ChatBubble>
           );
         })}
-        <UploadQueue manager={chatUploads} jobs={uploads} dark={dark} />
+        <ThreadUploadQueue manager={chatUploads} clientId={user.id} from="client" dark={dark} />
         <div ref={endRef} />
       </div>
       <div
