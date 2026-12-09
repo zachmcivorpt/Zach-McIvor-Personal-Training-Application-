@@ -114,7 +114,12 @@ export const chatUploads = createUploadManager({
   prepare: (...args) => prepareMessageAttachment(...args),
   upload: firebaseUpload,
   cancelRemote: async (job) => {
-    if (job.nativeId) nativeMediaReceiver()?.release(job.nativeId);
+    if (job.nativeId) {
+      const native = nativeMediaReceiver();
+      if (job.pending) native?.cancel(job.nativeId);
+      else native?.release(job.nativeId);
+    }
+    if (!job.uploadUrl) return;
     try {
       const { appId } = bucketAndApp();
       await cancelSession({ uploadUrl: job.uploadUrl, token: await getToken(false), appId });
@@ -123,6 +128,8 @@ export const chatUploads = createUploadManager({
     }
   },
   onQuota: (label) => reportStorageRefused(label),
+  // #370: after a page replace, the iPhone app hands back its clips.
+  onRestored: () => nativeMediaReceiver()?.resync(chatUploads),
   quotaMessage: () => STORAGE_REFUSED_MESSAGE,
 });
 

@@ -304,19 +304,26 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
         }
     }
 
-    // #369: a page with a chat video being prepared / uploaded / sent is never
-    // replaced by these checks (it lost the video: it vanished from the
-    // thread). The page's JavaScript still answering means it's alive: wake
-    // WebKit and leave it. A page that doesn't answer at all is dead: replaced.
+    // #369 / #370: a page with a chat video being prepared / uploaded / sent
+    // gets one more wake and 1.5 s first. Still blank (or not answering at
+    // all) → a fresh web view anyway: #369 kept a white page for the whole
+    // upload (owner: second video → blank screen). The fresh page picks the
+    // video up again (MediaBridge "resync", #370): nothing is lost.
     private func replacePageUnlessUploading() {
         guard MediaBridge.shared.busy else { return rebuildWebView() }
         webView.evaluateJavaScript("1") { [weak self] value, error in
             guard let self = self else { return }
-            if error == nil, value != nil {
-                PurchaseTrace.log("page kept: a chat video is uploading (#369)")
-                self.wakeWebKit()
-            } else {
-                self.rebuildWebView()
+            guard error == nil, value != nil else { return self.rebuildWebView() }
+            PurchaseTrace.log("blank under an upload: one more wake (#370)")
+            self.wakeWebKit()
+            let page = self.webView
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                guard let self = self, self.webView === page, self.purchaseCover == nil, !self.purchaseSheetOpen else { return }
+                self.pageLooksBlank { [weak self] blank in
+                    guard let self = self, blank, self.webView === page else { return }
+                    PurchaseTrace.log("still blank: fresh web view, the upload carries on (#370)")
+                    self.rebuildWebView()
+                }
             }
         }
     }

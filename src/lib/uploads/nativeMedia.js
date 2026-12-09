@@ -48,6 +48,31 @@ export function createNativeMediaReceiver(win = window) {
   // #368: gives the phone the upload's start (Firebase resumable) for each
   // picked clip, so it uploads WHILE shrinking. Set by chatUploads.
   let streamProvider = null;
+  // #370: upload managers this page uses, to find a restored job by its clip.
+  const managers = new Set();
+  let resyncAnswered = true;
+
+  function failMissing(known) {
+    for (const manager of managers) {
+      for (const { jobId, nativeId } of manager.pendingNativeIds?.() || []) {
+        if (!known.has(nativeId)) manager.failPending(jobId, "That video was interrupted — please choose it again.");
+      }
+    }
+  }
+
+  // An event for a clip this page didn't pick (the app replaced the page
+  // while it was being prepared): the restored job waiting for it.
+  function adopt(id) {
+    for (const manager of managers) {
+      const jobId = manager.pendingForNative?.(id);
+      if (jobId) {
+        const item = { manager, jobId, parts: [], received: 0 };
+        items.set(id, item);
+        return item;
+      }
+    }
+    return null;
+  }
 
   function jobGone(item) {
     return !item || !item.manager.isPending(item.jobId);
@@ -64,8 +89,10 @@ export function createNativeMediaReceiver(win = window) {
           (e.ids || []).forEach((id) => post(win, { action: "cancel", id }));
           return;
         }
+        managers.add(req.manager);
         const jobIds = (e.ids || []).map((id) => {
           const jobId = req.manager.enqueuePending({
+            nativeId: id,
             kind: "video",
             clientId: req.clientId,
             from: req.from,
@@ -89,6 +116,13 @@ export function createNativeMediaReceiver(win = window) {
         req.onPicked?.(jobIds);
         return;
       }
+      if (e.type === "known") {
+        // #370: the phone's answer to "resync" — a restored clip it no longer
+        // has (the app was closed) can't arrive: say so, never spin forever.
+        resyncAnswered = true;
+        failMissing(new Set(e.ids || []));
+        return;
+      }
       if (e.type === "cancelled") {
         requests.delete(e.requestId);
         return;
@@ -105,7 +139,7 @@ export function createNativeMediaReceiver(win = window) {
         else up.reject(nativeUploadError(e));
         return;
       }
-      const item = items.get(e.id);
+      const item = items.get(e.id) || adopt(e.id);
       if (!item) return;
       if (jobGone(item)) {
         items.delete(e.id);
@@ -211,6 +245,29 @@ export function createNativeMediaReceiver(win = window) {
 
     release(nativeId) {
       if (nativeId) post(win, { action: "release", id: nativeId });
+    },
+
+    // Stops a clip the phone is still preparing (its bubble was cancelled).
+    cancel(nativeId) {
+      if (!nativeId) return;
+      items.delete(nativeId);
+      post(win, { action: "cancel", id: nativeId });
+    },
+
+    // #370: a fresh page (the app replaced a blank one) asks the phone for
+    // every clip again: "known" ids, then each finished clip's last word.
+    resync(manager) {
+      if (manager) managers.add(manager);
+      if (!manager?.pendingNativeIds?.().length) {
+        post(win, { action: "resync" });
+        return;
+      }
+      // An app build without "resync" never answers: its clips can't come back.
+      resyncAnswered = false;
+      post(win, { action: "resync" });
+      (win.setTimeout || setTimeout)(() => {
+        if (!resyncAnswered) failMissing(new Set());
+      }, 8000);
     },
 
     // Opens the library. → false if the app can't (the caller uses <input>).
