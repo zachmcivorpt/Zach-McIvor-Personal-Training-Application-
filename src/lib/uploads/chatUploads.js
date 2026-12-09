@@ -9,6 +9,7 @@ import { runResumableUpload, cancelSession, downloadUrlFor, uploadError, parseJs
 import { runNativeUpload } from "./nativeUpload";
 import { nativeMediaReceiver } from "./nativeMedia";
 import { idbUploadStore } from "./uploadStore";
+import { videoPosterFrom } from "./videoPoster";
 
 function bucketAndApp() {
   const o = storage?.app?.options || {};
@@ -130,6 +131,8 @@ export const chatUploads = createUploadManager({
   onQuota: (label) => reportStorageRefused(label),
   // #370: after a page replace, the iPhone app hands back its clips.
   onRestored: () => nativeMediaReceiver()?.resync(chatUploads),
+  // #372: browser-picked videos get a first-frame picture for the chat.
+  makePoster: (file) => videoPosterFrom(file),
   quotaMessage: () => STORAGE_REFUSED_MESSAGE,
 });
 

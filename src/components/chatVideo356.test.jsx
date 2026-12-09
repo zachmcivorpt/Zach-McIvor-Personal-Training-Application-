@@ -28,31 +28,11 @@ afterEach(() => {
 const fire = (isIntersecting) => act(() => observers.forEach((o) => o.cb([{ isIntersecting }])));
 
 describe("ChatVideo (#356)", () => {
-  it("no player until near the screen; unloaded again when it leaves paused; kept while playing", () => {
+  it("#372 replaces #356's near-screen players: no player in the thread at all until tapped", () => {
     const { container } = render(<ChatVideo url="https://x/a.mp4" />);
+    fire(true); // on screen: still only a picture (no IntersectionObserver used any more)
     expect(container.querySelector("video")).toBeNull();
-    expect(observers[0].opts.rootMargin).toBe("600px 0px");
-    fire(true);
-    const v = container.querySelector("video");
-    expect(v.getAttribute("src")).toBe("https://x/a.mp4#t=0.001");
-    expect(v.getAttribute("preload")).toBe("metadata");
-    // its shape is remembered for the placeholder
-    Object.defineProperty(v, "videoWidth", { value: 1080 });
-    Object.defineProperty(v, "videoHeight", { value: 1920 });
-    fireEvent.loadedMetadata(v);
-    // playing: never unloaded
-    Object.defineProperty(v, "paused", { value: false, configurable: true });
-    fire(false);
-    expect(container.querySelector("video")).toBe(v);
-    Object.defineProperty(v, "paused", { value: true, configurable: true });
-    fire(false);
-    expect(container.querySelector("video")).toBeNull();
-    // #371: the box never changes while the chat is open (no jump) …
-    expect(container.querySelector('[data-testid="chat-video"]').style.aspectRatio).toBe("0.75 / 1");
-    // … the clip's shape is kept for the next open.
-    cleanup();
-    const again = render(<ChatVideo url="https://x/a.mp4" />);
-    expect(again.container.querySelector('[data-testid="chat-video"]').style.aspectRatio).toBe(`${1080 / 1920} / 1`);
+    expect(container.querySelector('[aria-label="Play video"]')).not.toBeNull();
   });
 
   it("both chats render clips through ChatVideo, never a bare <video>", () => {

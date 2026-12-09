@@ -6,6 +6,7 @@
 // time under the group — and each day starts with a small divider.
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Plus, X, ArrowUp, Video, Paperclip, Image as ImageIcon } from "lucide-react";
+import { flushSync } from "react-dom";
 import { MEASURE_BLUE } from "../theme";
 import { MessageComposerInput } from "./MessageComposerInput";
 import { MicButton } from "./VoiceNote";
@@ -375,7 +376,6 @@ export function ChatComposer({ value, onChange, onSend, placeholder, dark, uploa
 // phone learnt last time (`apexChatMediaAspects`), else portrait 3:4. A clip
 // or photo learning its real shape only saves it for the next open; it
 // never resizes the box (that grew the list and the chat jumped).
-const NEAR_MARGIN = "600px 0px";
 const ASPECT_KEY = "apexChatMediaAspects";
 const ASPECT_MAX = 400;
 export const DEFAULT_MEDIA_ASPECT = 0.75;
@@ -424,36 +424,56 @@ export function _resetMediaAspects() {
   aspectCache = null;
 }
 
-export function ChatVideo({ url, aspect, className = "" }) {
-  const boxRef = useRef(null);
-  const videoRef = useRef(null);
-  const [near, setNear] = useState(() => typeof IntersectionObserver === "undefined");
+// #372 (owner: "make sure it works" — every video after the first left a
+// blank screen): a chat video is a still picture with a play button
+// (WhatsApp-style), never a media player sitting in the thread. The first
+// frame comes from the message (`attachment.poster`, the thumbnail the
+// phone made when it was picked); older videos without one show a black
+// tile. A player is made only when the person taps, and only ONE exists at
+// a time: a sent clip's player in the page while the phone decoded and
+// re-encoded the next clip ran the phone's video memory out — WebKit stopped
+// drawing the page (the blank screen on every video after the first).
+const PLAY_EVENT = "apex-chat-video-play";
+let playSeq = 0;
+export function ChatVideo({ url, aspect, poster, className = "" }) {
   // Fixed for as long as this bubble is on screen (#371).
   const [ratio] = useState(() => mediaAspectFor(url, aspect));
+  const [playing, setPlaying] = useState(false);
+  const idRef = useRef(0);
+  if (!idRef.current) idRef.current = ++playSeq;
   useEffect(() => {
-    const el = boxRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") return undefined;
-    const io = new IntersectionObserver(
-      (entries) => {
-        const e = entries[entries.length - 1];
-        if (e.isIntersecting) setNear(true);
-        // Leaving: unload only a clip that isn't playing.
-        else if (!videoRef.current || videoRef.current.paused) setNear(false);
-      },
-      { rootMargin: NEAR_MARGIN }
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
+    if (!playing || typeof window === "undefined") return undefined;
+    // Another clip started: this one goes back to its picture.
+    const onOther = (e) => {
+      if (e.detail !== idRef.current) setPlaying(false);
+    };
+    window.addEventListener(PLAY_EVENT, onOther);
+    return () => window.removeEventListener(PLAY_EVENT, onOther);
+  }, [playing]);
+  const start = () => {
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(PLAY_EVENT, { detail: idRef.current }));
+    // Rendered now, inside the tap, so play() counts as the tap (iOS).
+    flushSync(() => setPlaying(true));
+  };
   return (
-    <div ref={boxRef} className={`relative ${className}`} style={{ aspectRatio: String(ratio) }} data-testid="chat-video">
-      {near ? (
+    <div className={`relative ${className}`} style={{ aspectRatio: String(ratio) }} data-testid="chat-video">
+      {playing ? (
         <video
-          ref={videoRef}
-          src={`${url}#t=0.001`}
+          ref={(v) => {
+            // Started inside the tap (iOS plays sound only from a gesture).
+            if (v && !v.dataset.started) {
+              v.dataset.started = "1";
+              try {
+                v.play()?.catch?.(() => {});
+              } catch {
+                /* the controls are there to press play */
+              }
+            }
+          }}
+          src={url}
           controls
           playsInline
-          preload="metadata"
+          preload="auto"
           className="absolute inset-0 block w-full h-full object-contain bg-black rounded-[inherit]"
           onLoadedMetadata={(e) => {
             const v = e.currentTarget;
@@ -461,9 +481,14 @@ export function ChatVideo({ url, aspect, className = "" }) {
           }}
         />
       ) : (
-        <div className="absolute inset-0 bg-black rounded-[inherit] flex items-center justify-center">
-          <Video size={20} className="text-white/60" />
-        </div>
+        <button type="button" aria-label="Play video" onClick={start} className="absolute inset-0 w-full h-full bg-black rounded-[inherit] overflow-hidden">
+          {poster ? <img src={poster} alt="" draggable={false} className="absolute inset-0 w-full h-full object-cover" data-testid="chat-video-poster" /> : null}
+          <span className="absolute inset-0 flex items-center justify-center">
+            <span className="w-12 h-12 rounded-full flex items-center justify-center" style={{ background: "rgba(0,0,0,0.45)", border: "1.5px solid rgba(255,255,255,0.85)" }}>
+              <Video size={20} className="text-white" />
+            </span>
+          </span>
+        </button>
       )}
     </div>
   );
