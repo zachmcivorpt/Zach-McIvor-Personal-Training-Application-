@@ -4,7 +4,7 @@
 // white on the client's light theme) with a hairline. Messages from the
 // same person within a few minutes are grouped — tighter spacing, one
 // time under the group — and each day starts with a small divider.
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Plus, X, ArrowUp, Video, Paperclip, Image as ImageIcon } from "lucide-react";
 import { MEASURE_BLUE } from "../theme";
 import { MessageComposerInput } from "./MessageComposerInput";
@@ -175,7 +175,9 @@ export function useStickToBottom(containerRef, deps = []) {
     };
   });
   useEffect(() => () => watchRef.current?.stop(), []);
-  useEffect(() => {
+  // #371: before the first paint (layout effect) — pinned after it, the
+  // chat showed its oldest messages for a frame and then jumped down.
+  useLayoutEffect(() => {
     if (!atBottomRef.current) return;
     pin();
     // Images/videos can grow the list after the first paint.
@@ -363,15 +365,71 @@ export function ChatComposer({ value, onChange, onSend, placeholder, dark, uploa
 // Every <video> in the thread used to load at once — on the iPhone each is
 // a media player in the page's own memory, and a long thread full of clips
 // (plus new ones uploading) is what got the page killed: a white screen.
-// Off screen it's a black box of the same size (the clip's own shape once
-// known, so the list never jumps); a clip that's playing is never unloaded.
-const videoAspects = new Map(); // url → width / height, once its metadata loaded
+// Off screen it's a black box of the same size; a clip that's playing is
+// never unloaded.
+//
+// #371 (owner: "NO GLITCHES in chat when opening at all"): every photo and
+// video in a chat is a box whose shape is fixed on its first frame and never
+// changes while the chat is open — the shape saved on the message
+// (`attachment.aspect`, from the upload's own preview), else the one this
+// phone learnt last time (`apexChatMediaAspects`), else portrait 3:4. A clip
+// or photo learning its real shape only saves it for the next open; it
+// never resizes the box (that grew the list and the chat jumped).
 const NEAR_MARGIN = "600px 0px";
+const ASPECT_KEY = "apexChatMediaAspects";
+const ASPECT_MAX = 400;
+export const DEFAULT_MEDIA_ASPECT = 0.75;
 
-export function ChatVideo({ url, className = "" }) {
+export function clampMediaAspect(a) {
+  const n = Number(a);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return Math.min(1.6, Math.max(0.56, n));
+}
+
+let aspectCache = null;
+function aspects() {
+  if (aspectCache) return aspectCache;
+  aspectCache = new Map();
+  try {
+    const raw = JSON.parse(globalThis.localStorage?.getItem(ASPECT_KEY) || "[]");
+    if (Array.isArray(raw)) for (const [u, a] of raw) if (typeof u === "string" && clampMediaAspect(a)) aspectCache.set(u, clampMediaAspect(a));
+  } catch {
+    /* none saved */
+  }
+  return aspectCache;
+}
+let aspectSave = 0;
+export function rememberMediaAspect(url, aspect) {
+  const a = clampMediaAspect(aspect);
+  if (!url || !a) return;
+  const m = aspects();
+  if (Math.abs((m.get(url) || 0) - a) < 0.005) return;
+  m.delete(url);
+  m.set(url, a);
+  while (m.size > ASPECT_MAX) m.delete(m.keys().next().value);
+  clearTimeout(aspectSave);
+  aspectSave = setTimeout(() => {
+    try {
+      globalThis.localStorage?.setItem(ASPECT_KEY, JSON.stringify([...aspects()]));
+    } catch {
+      /* storage full: shapes are only a nicety */
+    }
+  }, 300);
+}
+export function mediaAspectFor(url, saved) {
+  return clampMediaAspect(saved) || aspects().get(url) || DEFAULT_MEDIA_ASPECT;
+}
+// For tests.
+export function _resetMediaAspects() {
+  aspectCache = null;
+}
+
+export function ChatVideo({ url, aspect, className = "" }) {
   const boxRef = useRef(null);
   const videoRef = useRef(null);
   const [near, setNear] = useState(() => typeof IntersectionObserver === "undefined");
+  // Fixed for as long as this bubble is on screen (#371).
+  const [ratio] = useState(() => mediaAspectFor(url, aspect));
   useEffect(() => {
     const el = boxRef.current;
     if (!el || typeof IntersectionObserver === "undefined") return undefined;
@@ -387,9 +445,8 @@ export function ChatVideo({ url, className = "" }) {
     io.observe(el);
     return () => io.disconnect();
   }, []);
-  const aspect = videoAspects.get(url) || 2;
   return (
-    <div ref={boxRef} className={className} data-testid="chat-video">
+    <div ref={boxRef} className={`relative ${className}`} style={{ aspectRatio: String(ratio) }} data-testid="chat-video">
       {near ? (
         <video
           ref={videoRef}
@@ -397,17 +454,37 @@ export function ChatVideo({ url, className = "" }) {
           controls
           playsInline
           preload="metadata"
-          className="block w-full bg-black rounded-[inherit]"
+          className="absolute inset-0 block w-full h-full object-contain bg-black rounded-[inherit]"
           onLoadedMetadata={(e) => {
             const v = e.currentTarget;
-            if (v.videoWidth && v.videoHeight) videoAspects.set(url, v.videoWidth / v.videoHeight);
+            if (v.videoWidth && v.videoHeight) rememberMediaAspect(url, v.videoWidth / v.videoHeight);
           }}
         />
       ) : (
-        <div className="w-full bg-black rounded-[inherit] flex items-center justify-center" style={{ aspectRatio: String(aspect) }}>
+        <div className="absolute inset-0 bg-black rounded-[inherit] flex items-center justify-center">
           <Video size={20} className="text-white/60" />
         </div>
       )}
     </div>
+  );
+}
+
+// #371: a chat photo in the same fixed box (cropped to fill it).
+export function ChatImage({ url, aspect, alt = "Photo", className = "" }) {
+  const [ratio] = useState(() => mediaAspectFor(url, aspect));
+  return (
+    <span className={`relative block overflow-hidden bg-black/10 ${className}`} style={{ aspectRatio: String(ratio) }} data-testid="chat-image">
+      <img
+        src={url}
+        alt={alt}
+        loading="eager"
+        decoding="async"
+        className="absolute inset-0 w-full h-full object-cover"
+        onLoad={(e) => {
+          const i = e.currentTarget;
+          if (i.naturalWidth && i.naturalHeight) rememberMediaAspect(url, i.naturalWidth / i.naturalHeight);
+        }}
+      />
+    </span>
   );
 }

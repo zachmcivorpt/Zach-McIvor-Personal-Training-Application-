@@ -9,7 +9,7 @@ import { useVoiceRecorder, voiceNotesSupported } from "../lib/voiceNote";
 import { VoiceRecordingBar, VoiceNotePlayer } from "../components/VoiceNote";
 import { formCheckLabel } from "../lib/formCheck";
 import { CLIENT_DARK_BG, CLIENT_DARK_BORDER, MEASURE_BLUE, MEASURE_BLUE_SOFT } from "../theme";
-import { ChatBubble, ChatComposer, ChatDayDivider, ChatVideo, NO_TEXT_SELECT, bubbleTone, chatRows, chatTime, isMediaOnly, useStickToBottom } from "../components/Chat";
+import { ChatBubble, ChatComposer, ChatDayDivider, ChatImage, ChatVideo, NO_TEXT_SELECT, bubbleTone, chatRows, chatTime, isMediaOnly, useStickToBottom } from "../components/Chat";
 export { isMediaOnly };
 import { useTextEntryFocused } from "../lib/textEntryFocus";
 
@@ -25,18 +25,12 @@ function AttachmentPill({ attachment, tone = "theirs", flush = false }) {
     // preload="metadata" + #t: shows the first frame without downloading
     // the clip until play is tapped (#129).
     // Loaded only while on screen (#356, ChatVideo).
-    return <ChatVideo url={attachment.url} className={`${flush ? "block rounded-[16px] max-w-[240px]" : "mt-2 rounded-lg max-w-[220px]"} w-full overflow-hidden bg-black`} />;
+    return <ChatVideo url={attachment.url} aspect={attachment.aspect} className={`${flush ? "block rounded-[16px] w-[240px]" : "mt-2 rounded-lg w-[220px]"} max-w-full overflow-hidden bg-black`} />;
   }
   if (attachment.type === "image") {
     return (
       <a href={attachment.url} target="_blank" rel="noopener noreferrer" className={flush ? "block" : "block mt-2"}>
-        <img
-          src={attachment.url}
-          alt={attachment.name || "Photo"}
-          loading="eager"
-          decoding="async"
-          className={`w-full object-cover ${flush ? "max-w-[240px] rounded-[16px]" : "max-w-[220px] rounded-lg"}`}
-        />
+        <ChatImage url={attachment.url} aspect={attachment.aspect} alt={attachment.name || "Photo"} className={`max-w-full ${flush ? "w-[240px] rounded-[16px]" : "w-[220px] rounded-lg"}`} />
       </a>
     );
   }

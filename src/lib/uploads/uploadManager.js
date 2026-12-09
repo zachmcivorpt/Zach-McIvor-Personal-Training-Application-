@@ -262,7 +262,10 @@ export function createUploadManager(deps) {
         },
       });
       r.controller = null;
-      const attachment = { url: result.url, name: jobs.get(id).name, type: jobs.get(id).type, ...(jobs.get(id).attachmentExtra || {}) };
+      const cur = jobs.get(id);
+      // #371: the photo / clip's shape (from its own preview) goes on the
+      // message, so every chat sizes it right from the first frame.
+      const attachment = { url: result.url, name: cur.name, type: cur.type, ...(cur.aspect ? { aspect: cur.aspect } : {}), ...(cur.attachmentExtra || {}) };
       const next = set(id, { status: "sending", attachment, bytesSent: jobs.get(id).size, speed: null, eta: 0, fails: 0, messageDate: now() });
       await persist(next);
       deliver(id);
@@ -554,6 +557,15 @@ export function createUploadManager(deps) {
     },
     isPending(id) {
       return !!jobs.get(id)?.pending;
+    },
+    // #371: the shape of the photo / clip, read from its preview.
+    setAspect(id, aspect) {
+      const j = jobs.get(id);
+      const a = Number(aspect);
+      if (!j || !Number.isFinite(a) || a <= 0 || j.attachment) return;
+      const rounded = Math.round(a * 1000) / 1000;
+      if (j.aspect === rounded) return;
+      set(id, { aspect: rounded }, { quiet: true });
     },
     // #370: the job waiting for this iPhone-app clip (after a page replace).
     pendingForNative(nativeId) {

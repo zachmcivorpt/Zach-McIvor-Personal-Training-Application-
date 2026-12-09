@@ -47,7 +47,12 @@ describe("ChatVideo (#356)", () => {
     Object.defineProperty(v, "paused", { value: true, configurable: true });
     fire(false);
     expect(container.querySelector("video")).toBeNull();
-    expect(container.querySelector('[style*="aspect-ratio"]').style.aspectRatio).toBe(`${1080 / 1920} / 1`);
+    // #371: the box never changes while the chat is open (no jump) …
+    expect(container.querySelector('[data-testid="chat-video"]').style.aspectRatio).toBe("0.75 / 1");
+    // … the clip's shape is kept for the next open.
+    cleanup();
+    const again = render(<ChatVideo url="https://x/a.mp4" />);
+    expect(again.container.querySelector('[data-testid="chat-video"]').style.aspectRatio).toBe(`${1080 / 1920} / 1`);
   });
 
   it("both chats render clips through ChatVideo, never a bare <video>", () => {

@@ -10,6 +10,7 @@ import React, { useMemo, useState } from "react";
 import { useUploadJobs } from "../lib/uploads/uploadManager";
 import { Pause, Play, X, RotateCw, FileText, Mic, Film, Image as ImageIcon } from "lucide-react";
 import { MEASURE_BLUE } from "../theme";
+import { clampMediaAspect, DEFAULT_MEDIA_ASPECT } from "./Chat";
 
 export function formatBytes(n) {
   if (!(n >= 0)) return "–";
@@ -122,18 +123,26 @@ function Ring({ fraction, spinning, size = 56, children }) {
 // The picture under the ring: the clip's first frame (iPhone app), a
 // photo's own preview, else a plain dark tile.
 function MediaTile({ manager, job, children }) {
-  const [aspect, setAspect] = useState(null);
+  // #371: the same box the sent message will use (240 wide, the preview's
+  // own shape, clamped the same way) — sending never resizes the bubble.
+  const [aspect, setAspect] = useState(job.aspect || null);
   const src = job.kind === "video" ? job.poster || null : manager.previewUrl(job.id);
-  const ratio = aspect ? Math.min(1.6, Math.max(0.56, aspect)) : 0.75;
+  const ratio = clampMediaAspect(aspect) || DEFAULT_MEDIA_ASPECT;
   return (
-    <div className="relative overflow-hidden rounded-[20px] bg-[#1c1c1e]" style={{ width: 216, aspectRatio: String(ratio) }}>
+    <div className="relative overflow-hidden rounded-[20px] bg-[#1c1c1e] max-w-full" style={{ width: 240, aspectRatio: String(ratio) }}>
       {src ? (
         <img
           src={src}
           alt=""
           className="absolute inset-0 w-full h-full object-cover"
           data-testid={job.kind === "video" ? "upload-poster" : "upload-preview"}
-          onLoad={(e) => e.currentTarget.naturalHeight && setAspect(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)}
+          onLoad={(e) => {
+            const i = e.currentTarget;
+            if (!i.naturalHeight) return;
+            const a = i.naturalWidth / i.naturalHeight;
+            setAspect(a);
+            manager.setAspect?.(job.id, a);
+          }}
         />
       ) : (
         <span className="absolute inset-0 flex items-center justify-center text-white/25">
