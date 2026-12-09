@@ -2,14 +2,12 @@ import React, { useEffect, useRef, useState } from "react";
 import { useApp } from "../lib/AppContext";
 import { FullScreenOverlay, Avatar } from "../components/ui";
 import { Search, ChevronLeft, MessageCircle, FileText, X, Reply } from "lucide-react";
-import { chatUploads, useThreadUploadCount } from "../lib/uploads/chatUploads";
-import { pickVideosNatively } from "../lib/uploads/nativeMedia";
-import { ThreadUploadQueue } from "../components/UploadQueue";
+import { uploadMessageVideo, uploadMessagePdf, uploadMessageImage, uploadMessageAudio } from "../lib/storage";
 import { useVoiceRecorder, voiceNotesSupported } from "../lib/voiceNote";
 import { VoiceRecordingBar, VoiceNotePlayer } from "../components/VoiceNote";
 import { formCheckLabel } from "../lib/formCheck";
 import { CLIENT_DARK_BG, CLIENT_DARK_BORDER, MEASURE_BLUE, MEASURE_BLUE_SOFT } from "../theme";
-import { ChatBubble, ChatComposer, ChatDayDivider, ChatImage, ChatVideo, NO_TEXT_SELECT, bubbleTone, chatRows, chatTime, isMediaOnly, useStickToBottom } from "../components/Chat";
+import { ChatBubble, ChatComposer, ChatDayDivider, NO_TEXT_SELECT, bubbleTone, chatRows, chatTime, isMediaOnly, useStickToBottom } from "../components/Chat";
 export { isMediaOnly };
 import { useTextEntryFocused } from "../lib/textEntryFocus";
 
@@ -24,13 +22,18 @@ function AttachmentPill({ attachment, tone = "theirs", flush = false }) {
   if (attachment.type === "video") {
     // preload="metadata" + #t: shows the first frame without downloading
     // the clip until play is tapped (#129).
-    // A picture + play button; a player only after a tap (#372, ChatVideo).
-    return <ChatVideo url={attachment.url} aspect={attachment.aspect} poster={attachment.poster} className={`${flush ? "block rounded-[16px] w-[240px]" : "mt-2 rounded-lg w-[220px]"} max-w-full overflow-hidden bg-black`} />;
+    return <video src={`${attachment.url}#t=0.001`} controls playsInline preload="metadata" className={`${flush ? "block rounded-[16px] max-w-[240px]" : "mt-2 rounded-lg max-w-[220px]"} w-full bg-black`} />;
   }
   if (attachment.type === "image") {
     return (
       <a href={attachment.url} target="_blank" rel="noopener noreferrer" className={flush ? "block" : "block mt-2"}>
-        <ChatImage url={attachment.url} aspect={attachment.aspect} alt={attachment.name || "Photo"} className={`max-w-full ${flush ? "w-[240px] rounded-[16px]" : "w-[220px] rounded-lg"}`} />
+        <img
+          src={attachment.url}
+          alt={attachment.name || "Photo"}
+          loading="eager"
+          decoding="async"
+          className={`w-full object-cover ${flush ? "max-w-[240px] rounded-[16px]" : "max-w-[220px] rounded-lg"}`}
+        />
       </a>
     );
   }
@@ -59,8 +62,8 @@ export function ThreadMessages({ client, aboveTabBar = false }) {
   const { db, sendMessage, updateUser, reactToMessage } = useApp();
   const typing = useTextEntryFocused();
   const [input, setInput] = useState("");
+  const [uploadPct, setUploadPct] = useState(null);
   const [uploadError, setUploadError] = useState("");
-  const uploadCount = useThreadUploadCount(client.id, "coach");
   // Replying to a client's form-check video — the reply is linked to that
   // exercise so the client sees it next to it in their next workout.
   const [replyTo, setReplyTo] = useState(null); // { messageId, exerciseId, exerciseName }
@@ -75,7 +78,7 @@ export function ThreadMessages({ client, aboveTabBar = false }) {
   const thread = db.messages[client.id] || [];
 
   // #321: newest message stays in view after a send / keyboard change.
-  const stickToBottom = useStickToBottom(listRef, [thread.length, uploadCount]);
+  const stickToBottom = useStickToBottom(listRef, [thread.length]);
 
   // Opening this thread is itself "the coach has seen it" — the
   // roster/nav "awaiting reply" badge (CoachClients.jsx, CoachShell.jsx)
@@ -97,48 +100,69 @@ export function ThreadMessages({ client, aboveTabBar = false }) {
     setReplyTo(null);
   }
 
-  // #354: every attachment goes through the upload manager — it keeps
-  // going (and shows here again) if the coach leaves this thread, resumes
-  // after a reload, and several can be on their way at once. A reply to a
-  // form check carries its link whatever is sent (a video demo too).
-  function queue(kind, file, opts = {}) {
-    setUploadError("");
-    chatUploads.enqueue({ kind, clientId: client.id, from: "coach", file, extra: replyTo ? { replyTo } : undefined, ...opts });
-    setReplyTo(null);
-    stickToBottom();
-  }
-
-  // #360: in the iPhone app videos come from Apple's library and are shrunk
-  // on the phone (MediaBridge.swift) — never WebKit's file input.
-  function pickVideo() {
-    const opened = pickVideosNatively({
-      manager: chatUploads,
-      clientId: client.id,
-      from: "coach",
-      extra: replyTo ? { replyTo } : undefined,
-      onPicked: () => {
-        setUploadError("");
-        setReplyTo(null);
-        stickToBottom();
-      },
-    });
-    if (!opened) videoInputRef.current?.click();
-  }
-
   async function sendVoiceNote() {
     const recording = await recorder.stop();
     if (!recording) return;
-    queue("audio", recording.blob, { durationSec: recording.durationSec });
+    setUploadError("");
+    setUploadPct(0);
+    try {
+      const attachment = await uploadMessageAudio(client.id, recording.blob, recording.durationSec, setUploadPct);
+      sendMessage(client.id, "coach", "", attachment, replyTo ? { replyTo } : undefined);
+      setReplyTo(null);
+    } catch (err) {
+      setUploadError(err.message);
+    } finally {
+      setUploadPct(null);
+    }
   }
 
-  const pickFile = (kind) => (e) => {
-    const files = [...(e.target.files || [])];
+  async function handleVideoFile(e) {
+    const file = e.target.files?.[0];
     e.target.value = "";
-    files.forEach((file) => queue(kind, file));
-  };
-  const handleVideoFile = pickFile("video");
-  const handlePdfFile = pickFile("pdf");
-  const handleImageFile = pickFile("image");
+    if (!file) return;
+    setUploadError("");
+    setUploadPct(0);
+    try {
+      const attachment = await uploadMessageVideo(client.id, file, setUploadPct);
+      sendMessage(client.id, "coach", "", attachment);
+    } catch (err) {
+      setUploadError(err.message);
+    } finally {
+      setUploadPct(null);
+    }
+  }
+
+  async function handlePdfFile(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploadError("");
+    setUploadPct(0);
+    try {
+      const attachment = await uploadMessagePdf(client.id, file, setUploadPct);
+      sendMessage(client.id, "coach", "", attachment);
+    } catch (err) {
+      setUploadError(err.message);
+    } finally {
+      setUploadPct(null);
+    }
+  }
+
+  async function handleImageFile(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploadError("");
+    setUploadPct(0);
+    try {
+      const attachment = await uploadMessageImage(client.id, file, setUploadPct);
+      sendMessage(client.id, "coach", "", attachment);
+    } catch (err) {
+      setUploadError(err.message);
+    } finally {
+      setUploadPct(null);
+    }
+  }
 
   const rows = chatRows(thread, (m) => m.from === "coach");
 
@@ -199,7 +223,6 @@ export function ThreadMessages({ client, aboveTabBar = false }) {
             </ChatBubble>
           );
         })}
-        <ThreadUploadQueue manager={chatUploads} clientId={client.id} from="coach" dark />
         <div ref={endRef} />
       </div>
 
@@ -228,9 +251,9 @@ export function ThreadMessages({ client, aboveTabBar = false }) {
         </div>
       )}
       <div className={`px-4 md:px-6 pt-2.5 ${typing || aboveTabBar ? "pb-2.5" : "pb-[max(calc(env(safe-area-inset-bottom)-14px),8px)]"} border-t`} style={{ borderColor: CLIENT_DARK_BORDER }}>
-        <input ref={videoInputRef} type="file" accept="video/*" multiple onChange={handleVideoFile} className="hidden" />
+        <input ref={videoInputRef} type="file" accept="video/*" onChange={handleVideoFile} className="hidden" />
         <input ref={pdfInputRef} type="file" accept="application/pdf" onChange={handlePdfFile} className="hidden" />
-        <input ref={imageInputRef} type="file" accept="image/*" multiple onChange={handleImageFile} className="hidden" />
+        <input ref={imageInputRef} type="file" accept="image/*" onChange={handleImageFile} className="hidden" />
         {recorder.state === "recording" ? (
           <VoiceRecordingBar seconds={recorder.seconds} onCancel={recorder.cancel} onSend={sendVoiceNote} />
         ) : (
@@ -240,8 +263,9 @@ export function ThreadMessages({ client, aboveTabBar = false }) {
             onChange={setInput}
             onSend={send}
             placeholder={replyTo ? "Write your feedback..." : `Message ${client.name?.split(" ")[0] || "your client"}...`}
+            uploadPct={uploadPct}
             onPickPhoto={() => imageInputRef.current?.click()}
-            onPickVideo={pickVideo}
+            onPickVideo={() => videoInputRef.current?.click()}
             onPickPdf={() => pdfInputRef.current?.click()}
             canRecord={canRecord}
             onRecord={recorder.start}

@@ -67,7 +67,7 @@ describe("coach Messages on the iPhone (#319)", () => {
 
   it("a video on its own sits in a thin frame; with text it keeps the bubble", () => {
     const { container } = setup();
-    const videos = container.querySelectorAll("[data-testid=\"chat-video\"]") // #356: ChatVideo wraps the player;
+    const videos = container.querySelectorAll("video");
     expect(videos[0].className).not.toContain("mt-2");
     expect(videos[0].parentElement.className).toContain("p-1");
     expect(videos[1].className).toContain("mt-2");

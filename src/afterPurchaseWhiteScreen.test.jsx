@@ -114,9 +114,7 @@ describe("white screen when coming back to the app (#162)", () => {
     expect(f).toContain("pageDrawsFrame(appReady: true)");
     expect(f).toContain("self.pageLooksBlank");
     expect(f).toContain("self.reattachWebView()");
-    // #369: a new web view through the upload guard (rebuilds unless a video is uploading).
-    expect(f).toContain("self.replacePageUnlessUploading()");
-    expect(fn("replacePageUnlessUploading")).toContain("rebuildWebView()");
+    expect(f).toContain("self.rebuildWebView()");
     expect(fn("isOneColour")).toMatch(/> 10/);
   });
   it("after a purchase the cover stays until the new page really shows something; then Continue, never white", () => {

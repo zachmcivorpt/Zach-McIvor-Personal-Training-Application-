@@ -44,7 +44,6 @@ import { pickBestFoodForBarcode } from "./barcodeLookup";
 // static import from foodDatabase.js itself would defeat that.
 import { sanitizeFoodUnits } from "./foodUnits";
 import { savedOrQueued, SAVED, localFirst } from "./offlineWrite";
-import { optionalImport } from "./optionalImport";
 
 // Collections whose live listener has had at least one answer from the
 // server this session (not just the phone's cache). setNutritionForDate
@@ -107,8 +106,6 @@ function friendlyAuthError(err) {
 // lets create-actions return the new record synchronously (matching how
 // this app's ~40 call sites already use them) while the actual write
 // happens in the background.
-let uploadsLoaded = null;
-
 function newDocId(name) {
   return doc(collection(firestore, name)).id;
 }
@@ -310,9 +307,6 @@ function writeCachedProfile(profile) {
 export function AppProvider({ children }) {
   const [authUser, setAuthUser] = useState(undefined); // undefined = still checking, null = signed out
   const [profile, setProfile] = useState(null); // users/{uid} doc for whoever is signed in
-  // #356: why the profile isn't coming — "missing" (server: no doc) or
-  // "error" (the read failed). null while it's simply loading.
-  const [profileProblem, setProfileProblem] = useState(null);
   const [raw, setRaw] = useState({}); // aggregated Firestore snapshots, keyed by our own names
 
   useEffect(() => onAuthStateChanged(auth, (u) => setAuthUser(u)), []);
@@ -331,28 +325,14 @@ export function AppProvider({ children }) {
     }
     const cached = readCachedProfile();
     if (cached?.id === authUser.uid) setProfile(cached);
-    setProfileProblem(null);
-    return onSnapshot(
-      doc(firestore, "users", authUser.uid),
-      (snap) => {
-        // "Not in the on-phone cache" (e.g. opened offline) isn't "deleted" —
-        // keep the saved copy until the server actually answers.
-        if (!snap.exists() && snap.metadata?.fromCache && cached?.id === authUser.uid) return;
-        const next = snap.exists() ? { id: snap.id, ...snap.data() } : null;
-        // #356: the server says there's no profile for this login — the
-        // loading screen says so (after its wait) instead of waiting forever.
-        setProfileProblem(next || snap.metadata?.fromCache ? null : "missing");
-        setProfile(next);
-        writeCachedProfile(next);
-      },
-      (err) => {
-        // #356: a refused / failed read ends the listener for good. Without
-        // this the app sat on its loading screen forever (no profile ever
-        // came), which the iPhone app never recovers (it's a loading screen).
-        console.error("profile listener failed:", err);
-        setProfileProblem("error");
-      }
-    );
+    return onSnapshot(doc(firestore, "users", authUser.uid), (snap) => {
+      // "Not in the on-phone cache" (e.g. opened offline) isn't "deleted" —
+      // keep the saved copy until the server actually answers.
+      if (!snap.exists() && snap.metadata?.fromCache && cached?.id === authUser.uid) return;
+      const next = snap.exists() ? { id: snap.id, ...snap.data() } : null;
+      setProfile(next);
+      writeCachedProfile(next);
+    });
   }, [authUser]);
 
   const role = profile?.role;
@@ -1900,15 +1880,11 @@ export function AppProvider({ children }) {
 
       // `extra` carries optional links, e.g. a coach's reply to a client's
       // form-check video: { replyTo: { messageId, exerciseId, exerciseName } }.
-      // #354: the upload manager passes a fixed `id` and `date` in `extra`
-      // (`up_<jobId>`), so a message re-sent after a crash or reload
-      // rewrites the same document — never a second copy of a video.
       sendMessage(clientId, from, text, attachment, extra) {
         const trimmed = (text || "").trim();
         if (!trimmed && !attachment) return;
-        const { id: fixedId, date: fixedDate, ...rest } = extra || {};
-        const id = fixedId || newDocId("messages");
-        const msg = { id, clientId, from, text: trimmed, date: fixedDate || Date.now(), ...(attachment ? { attachment } : {}), ...rest };
+        const id = newDocId("messages");
+        const msg = { id, clientId, from, text: trimmed, date: Date.now(), ...(attachment ? { attachment } : {}), ...(extra || {}) };
         setDoc(doc(firestore, "messages", id), msg)
           .then(() => pushNotify("message", { id }))
           .catch(console.error);
@@ -2962,33 +2938,6 @@ export function AppProvider({ children }) {
     return a;
   }, [db, raw, hasCoach]);
 
-  // #354: unfinished chat uploads belong to the signed-in account; they're
-  // restored (and finished ones sent) at sign-in, stopped at sign-out.
-  // Loaded only once someone is signed in, never on the launch path.
-  const uploadUid = authUser?.uid || null;
-  const sendMessageForUploads = actions.sendMessage;
-  useEffect(() => {
-    let cancelled = false;
-    if (!uploadUid) {
-      if (uploadsLoaded) uploadsLoaded.then((m) => m.chatUploads.attach({ uid: null })).catch(() => {});
-      return;
-    }
-    const t = setTimeout(() => {
-      uploadsLoaded = uploadsLoaded || optionalImport(() => import("./uploads/chatUploads"));
-      uploadsLoaded
-        .then((m) => {
-          if (!cancelled) m.chatUploads.attach({ uid: uploadUid, send: sendMessageForUploads });
-        })
-        .catch(() => {
-          uploadsLoaded = null;
-        });
-    }, 1500);
-    return () => {
-      cancelled = true;
-      clearTimeout(t);
-    };
-  }, [uploadUid, sendMessageForUploads]);
-
   const value = {
     db,
     session,
@@ -3014,8 +2963,6 @@ export function AppProvider({ children }) {
     hasCoach,
     authReady,
     sessionLoading,
-    // #356: loading that can't finish by itself (shown by App.jsx's loading screen).
-    sessionProblem: authUser && !profile ? profileProblem : null,
     dbReady,
     usersReady,
     ...actions,
