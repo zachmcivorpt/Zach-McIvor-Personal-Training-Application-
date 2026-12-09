@@ -52,11 +52,38 @@ workflows:
       - name: Increment build number to match Codemagic build
         script: |
           cd ios && agvtool new-version -all "$PROJECT_BUILD_NUMBER"
-      - name: Build .ipa for distribution
+      - name: Make sure the watchOS platform is installed
+        # Newer Xcode images ship without the watchOS platform; the Watch app
+        # (APEX_WATCH) can't build without it.
         script: |
-          xcode-project build-ipa \
+          xcodebuild -showsdks | grep -iE "watchos|iphoneos" || true
+          if [ "$APEX_WATCH" = "true" ] && ! xcodebuild -showsdks | grep -q "watchos"; then
+            xcodebuild -downloadPlatform watchOS
+            xcodebuild -showsdks | grep -i watchos
+          fi
+      - name: Build .ipa for distribution
+        # The exit code names the kind of failure, so it can be read from
+        # GitHub's check without signing in to Codemagic (every build failed
+        # here from 2026-12-03 with no iOS change; the code compiles):
+        #   70 signing certificate  71 provisioning profile  72 Swift compile
+        #   73 Swift packages  74 SDK / deployment target  65 anything else
+        script: |
+          xcodebuild -version
+          set -o pipefail
+          if xcode-project build-ipa \
             --project "ios/$XCODE_PROJECT" \
-            --scheme "$XCODE_SCHEME"
+            --scheme "$XCODE_SCHEME" 2>&1 | tee /tmp/build-ipa.log; then
+            exit 0
+          fi
+          cat /tmp/xcodebuild_logs/*.log >> /tmp/build-ipa.log 2>/dev/null || true
+          echo "---- errors ----"
+          grep -iE "error|expired|revoked" /tmp/build-ipa.log | sort -u | head -60
+          if grep -qiE "certificate.*(expired|revoked|not (found|valid))|No signing certificate|doesn't include signing certificate|no identity found|valid signing identit" /tmp/build-ipa.log; then exit 70; fi
+          if grep -qiE "provisioning profile|No profiles for|requires a provisioning profile|doesn't (support|include) the .* (capability|entitlement)|entitlement" /tmp/build-ipa.log; then exit 71; fi
+          if grep -qiE "\.swift:[0-9]+:[0-9]+: error|SwiftCompile.*failed|Command SwiftCompile failed" /tmp/build-ipa.log; then exit 72; fi
+          if grep -qiE "resolve package|package resolution|Failed to resolve dependencies|Could not resolve" /tmp/build-ipa.log; then exit 73; fi
+          if grep -qiE "deployment target|is not supported|SDK .* not (found|installed)|unable to find a destination|platform .* not installed" /tmp/build-ipa.log; then exit 74; fi
+          exit 65
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
