@@ -6,6 +6,7 @@
 // time under the group — and each day starts with a small divider.
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Plus, X, ArrowUp, Video, Paperclip, Image as ImageIcon } from "lucide-react";
+import { flushSync } from "react-dom";
 import { MEASURE_BLUE } from "../theme";
 import { MessageComposerInput } from "./MessageComposerInput";
 import { MicButton } from "./VoiceNote";
@@ -451,7 +452,8 @@ export function ChatVideo({ url, aspect, poster, className = "" }) {
   }, [playing]);
   const start = () => {
     if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(PLAY_EVENT, { detail: idRef.current }));
-    setPlaying(true);
+    // Rendered now, inside the tap, so play() counts as the tap (iOS).
+    flushSync(() => setPlaying(true));
   };
   return (
     <div className={`relative ${className}`} style={{ aspectRatio: String(ratio) }} data-testid="chat-video">

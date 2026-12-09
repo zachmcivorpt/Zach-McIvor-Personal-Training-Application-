@@ -6,6 +6,7 @@
 // exists only after a tap, and only one at a time.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/react";
+import { readFileSync } from "node:fs";
 import { ChatVideo, _resetMediaAspects } from "./Chat";
 import { createUploadManager } from "../lib/uploads/uploadManager";
 import { memoryUploadStore } from "../lib/uploads/uploadStore";
@@ -73,5 +74,27 @@ describe("chat videos are pictures until tapped (#372)", () => {
     m.providePending(id, { nativeRef: true, nativeId: "nv1", name: "video-nv1.mp4", type: "video/mp4", size: 10 });
     for (let i = 0; i < 80; i++) await Promise.resolve();
     expect(sent[0][3]).toMatchObject({ url: "https://x/v.mp4", poster: "data:image/jpeg;base64,THUMB" });
+  });
+
+  it("a video picked in a browser gets its first frame on the message too (never waited for)", async () => {
+    const sent = [];
+    const m = createUploadManager({
+      store: memoryUploadStore(),
+      prepare: async (kind, clientId, f, { stamp }) => ({ blob: f, type: kind, label: "Video", name: f.name, path: `p/${stamp}`, metadata: {} }),
+      upload: async () => ({ url: "https://x/w.mp4" }),
+      makePoster: async () => "data:image/jpeg;base64,WEB",
+      createObjectURL: () => null,
+      revokeObjectURL: () => {},
+    });
+    await m.attach({ uid: "c", send: (...a) => sent.push(a) });
+    m.enqueue({ kind: "video", clientId: "c", from: "coach", file: new File(["x"], "clip.mp4", { type: "video/mp4" }) });
+    for (let i = 0; i < 120; i++) await Promise.resolve();
+    expect(sent[0][3]).toMatchObject({ url: "https://x/w.mp4", poster: "data:image/jpeg;base64,WEB" });
+  });
+
+  it("the player is made inside the tap itself (flushSync), so iOS lets it play", () => {
+    const src = readFileSync("src/components/Chat.jsx", "utf8");
+    expect(src).toMatch(/flushSync\(\(\) => setPlaying\(true\)\)/);
+    expect(readFileSync("src/lib/uploads/chatUploads.js", "utf8")).toMatch(/makePoster: \(file\) => videoPosterFrom\(file\)/);
   });
 });

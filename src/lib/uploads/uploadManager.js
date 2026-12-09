@@ -69,6 +69,7 @@ export function createUploadManager(deps) {
     upload, // ({ job, blob, session, onSession, onProgress, signal, getToken }) → { url }
     cancelRemote = async () => {},
     onQuota = () => {},
+    makePoster = null, // #372: (file) → first-frame data URL, for videos picked in a browser
     onRestored = () => {}, // #370: after this account's uploads came back from the phone
     prepareDelayMs = 0, // #355: no wait — the upload starts the moment a file is ready
     quotaMessage = "Uploads aren't working right now.",
@@ -187,6 +188,17 @@ export function createUploadManager(deps) {
       if (!jobs.has(id) || jobs.get(id).status === "canceled") return;
       const r = rt(id);
       r.blob = prepared.blob;
+      // #372: a browser-picked video gets its first frame for the message
+      // (the iPhone app's picks already have one). Never waited for.
+      if (job.kind === "video" && !job.poster && makePoster && !prepared.blob?.nativeRef) {
+        r.posterWait = Promise.resolve()
+          .then(() => makePoster(prepared.blob))
+          .then((poster) => {
+            const cur = jobs.get(id);
+            if (poster && cur && !cur.attachment && !cur.poster) set(id, { poster }, { quiet: true });
+          })
+          .catch(() => {});
+      }
       const next = set(id, {
         status: "queued",
         path: prepared.path,
@@ -262,6 +274,12 @@ export function createUploadManager(deps) {
         },
       });
       r.controller = null;
+      // #372: a quick upload waits a moment (≤ 3 s) for the browser-made picture.
+      if (r.posterWait) {
+        await Promise.race([r.posterWait, new Promise((res) => setTimer(res, 3000))]);
+        r.posterWait = null;
+        if (!jobs.has(id) || jobs.get(id).status === "canceled") return;
+      }
       const cur = jobs.get(id);
       // #371: the photo / clip's shape (from its own preview) goes on the
       // message, so every chat sizes it right from the first frame.
