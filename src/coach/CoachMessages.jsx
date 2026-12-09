@@ -8,7 +8,7 @@ import { useVoiceRecorder, voiceNotesSupported } from "../lib/voiceNote";
 import { VoiceRecordingBar, VoiceNotePlayer } from "../components/VoiceNote";
 import { formCheckLabel } from "../lib/formCheck";
 import { CLIENT_DARK_BG, CLIENT_DARK_BORDER, MEASURE_BLUE, MEASURE_BLUE_SOFT } from "../theme";
-import { ChatBubble, ChatComposer, ChatDayDivider, NO_TEXT_SELECT, bubbleTone, chatRows, chatTime, isMediaOnly, useStickToBottom } from "../components/Chat";
+import { ChatBubble, ChatComposer, ChatDayDivider, ChatVideo, NO_TEXT_SELECT, bubbleTone, chatRows, chatTime, isMediaOnly, useStickToBottom } from "../components/Chat";
 export { isMediaOnly };
 import { useTextEntryFocused } from "../lib/textEntryFocus";
 
@@ -23,7 +23,8 @@ function AttachmentPill({ attachment, tone = "theirs", flush = false }) {
   if (attachment.type === "video") {
     // preload="metadata" + #t: shows the first frame without downloading
     // the clip until play is tapped (#129).
-    return <video src={`${attachment.url}#t=0.001`} controls playsInline preload="metadata" className={`${flush ? "block rounded-[16px] max-w-[240px]" : "mt-2 rounded-lg max-w-[220px]"} w-full bg-black`} />;
+    // Loaded only while on screen (#356, ChatVideo).
+    return <ChatVideo url={attachment.url} className={`${flush ? "block rounded-[16px] max-w-[240px]" : "mt-2 rounded-lg max-w-[220px]"} w-full overflow-hidden bg-black`} />;
   }
   if (attachment.type === "image") {
     return (

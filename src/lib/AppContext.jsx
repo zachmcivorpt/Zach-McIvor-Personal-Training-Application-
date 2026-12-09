@@ -310,6 +310,9 @@ function writeCachedProfile(profile) {
 export function AppProvider({ children }) {
   const [authUser, setAuthUser] = useState(undefined); // undefined = still checking, null = signed out
   const [profile, setProfile] = useState(null); // users/{uid} doc for whoever is signed in
+  // #356: why the profile isn't coming — "missing" (server: no doc) or
+  // "error" (the read failed). null while it's simply loading.
+  const [profileProblem, setProfileProblem] = useState(null);
   const [raw, setRaw] = useState({}); // aggregated Firestore snapshots, keyed by our own names
 
   useEffect(() => onAuthStateChanged(auth, (u) => setAuthUser(u)), []);
@@ -328,14 +331,28 @@ export function AppProvider({ children }) {
     }
     const cached = readCachedProfile();
     if (cached?.id === authUser.uid) setProfile(cached);
-    return onSnapshot(doc(firestore, "users", authUser.uid), (snap) => {
-      // "Not in the on-phone cache" (e.g. opened offline) isn't "deleted" —
-      // keep the saved copy until the server actually answers.
-      if (!snap.exists() && snap.metadata?.fromCache && cached?.id === authUser.uid) return;
-      const next = snap.exists() ? { id: snap.id, ...snap.data() } : null;
-      setProfile(next);
-      writeCachedProfile(next);
-    });
+    setProfileProblem(null);
+    return onSnapshot(
+      doc(firestore, "users", authUser.uid),
+      (snap) => {
+        // "Not in the on-phone cache" (e.g. opened offline) isn't "deleted" —
+        // keep the saved copy until the server actually answers.
+        if (!snap.exists() && snap.metadata?.fromCache && cached?.id === authUser.uid) return;
+        const next = snap.exists() ? { id: snap.id, ...snap.data() } : null;
+        // #356: the server says there's no profile for this login — the
+        // loading screen says so (after its wait) instead of waiting forever.
+        setProfileProblem(next || snap.metadata?.fromCache ? null : "missing");
+        setProfile(next);
+        writeCachedProfile(next);
+      },
+      (err) => {
+        // #356: a refused / failed read ends the listener for good. Without
+        // this the app sat on its loading screen forever (no profile ever
+        // came), which the iPhone app never recovers (it's a loading screen).
+        console.error("profile listener failed:", err);
+        setProfileProblem("error");
+      }
+    );
   }, [authUser]);
 
   const role = profile?.role;
@@ -2997,6 +3014,8 @@ export function AppProvider({ children }) {
     hasCoach,
     authReady,
     sessionLoading,
+    // #356: loading that can't finish by itself (shown by App.jsx's loading screen).
+    sessionProblem: authUser && !profile ? profileProblem : null,
     dbReady,
     usersReady,
     ...actions,

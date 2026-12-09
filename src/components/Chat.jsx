@@ -317,3 +317,56 @@ export function ChatComposer({ value, onChange, onSend, placeholder, dark, uploa
     </div>
   );
 }
+
+// #356: a chat video player exists only while it's on (or near) the screen.
+// Every <video> in the thread used to load at once — on the iPhone each is
+// a media player in the page's own memory, and a long thread full of clips
+// (plus new ones uploading) is what got the page killed: a white screen.
+// Off screen it's a black box of the same size (the clip's own shape once
+// known, so the list never jumps); a clip that's playing is never unloaded.
+const videoAspects = new Map(); // url → width / height, once its metadata loaded
+const NEAR_MARGIN = "600px 0px";
+
+export function ChatVideo({ url, className = "" }) {
+  const boxRef = useRef(null);
+  const videoRef = useRef(null);
+  const [near, setNear] = useState(() => typeof IntersectionObserver === "undefined");
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return undefined;
+    const io = new IntersectionObserver(
+      (entries) => {
+        const e = entries[entries.length - 1];
+        if (e.isIntersecting) setNear(true);
+        // Leaving: unload only a clip that isn't playing.
+        else if (!videoRef.current || videoRef.current.paused) setNear(false);
+      },
+      { rootMargin: NEAR_MARGIN }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  const aspect = videoAspects.get(url) || 2;
+  return (
+    <div ref={boxRef} className={className} data-testid="chat-video">
+      {near ? (
+        <video
+          ref={videoRef}
+          src={`${url}#t=0.001`}
+          controls
+          playsInline
+          preload="metadata"
+          className="block w-full bg-black rounded-[inherit]"
+          onLoadedMetadata={(e) => {
+            const v = e.currentTarget;
+            if (v.videoWidth && v.videoHeight) videoAspects.set(url, v.videoWidth / v.videoHeight);
+          }}
+        />
+      ) : (
+        <div className="w-full bg-black rounded-[inherit] flex items-center justify-center" style={{ aspectRatio: String(aspect) }}>
+          <Video size={20} className="text-white/60" />
+        </div>
+      )}
+    </div>
+  );
+}

@@ -16,6 +16,14 @@ const TARGET_MAX_DIM = 960;
 const TARGET_BITRATE = 2_000_000; // ~2 Mbps — plenty for reviewing exercise form
 
 import { loadMediabunny } from "./optionalImport";
+
+// #356: worth re-encoding only when the clip is clearly above the target
+// bitrate (else the result is thrown away after all that work). Unknown
+// duration → try, as before.
+export function worthCompressing(bytes, durationSec) {
+  if (!(durationSec > 0)) return true;
+  return (bytes * 8) / durationSec > TARGET_BITRATE * 1.4;
+}
 import { fastStartByReference } from "./mp4FastStart";
 
 function pickMimeType() {
@@ -50,6 +58,11 @@ async function fastCompress(file, onProgress) {
     const codec = mp4 ? "avc" : (await mb.canEncodeVideo("vp9", { width: TARGET_MAX_DIM, height: 540, bitrate: TARGET_BITRATE })) ? "vp9" : null;
     if (!codec) return undefined;
     input = new mb.Input({ source: new mb.BlobSource(file), formats: mb.ALL_FORMATS });
+    // #356: a clip already at (or near) the target bitrate can't come out
+    // meaningfully smaller — send it now instead of re-encoding the whole
+    // clip only to throw the result away (the 85% rule below).
+    const duration = await input.computeDuration().catch(() => 0);
+    if (!worthCompressing(file.size, duration)) return file;
     const output = new mb.Output({
       format: mp4 ? new mb.Mp4OutputFormat({ fastStart: "in-memory" }) : new mb.WebMOutputFormat(),
       target: new mb.BufferTarget(),
@@ -66,12 +79,11 @@ async function fastCompress(file, onProgress) {
     });
     if (!conversion.isValid || conversion.discardedTracks.some((d) => d.track.type === "video")) return undefined;
     conversion.onProgress = (p) => onProgress?.(Math.min(0.3, p * 0.3));
-    const duration = await input.computeDuration().catch(() => 120);
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
       conversion.cancel().catch(() => {});
-    }, 30_000 + duration * 1500);
+    }, 30_000 + (duration || 120) * 1500);
     try {
       await conversion.execute();
     } catch (err) {

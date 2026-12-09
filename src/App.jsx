@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect } from "react";
+import React, { lazy, Suspense, useEffect, useState } from "react";
 import { coachLightSaved } from "./coach/coachTheme";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AppProvider, useApp, PROFILE_CACHE_KEY } from "./lib/AppContext";
@@ -9,6 +9,7 @@ import ActivateScreen from "./auth/ActivateScreen";
 import LegalPage from "./legal/LegalPage";
 import StartScreen from "./solo/StartScreen";
 import SoloLaunchScreen from "./solo/SoloLaunchScreen";
+import { LOADING_STALL_MS, mayAutoReload, stuckMessage } from "./lib/loadingStall";
 
 // CoachShell and ClientApp are each huge route trees (the entire coach
 // console / entire client app) — bundling both into the single main chunk
@@ -67,8 +68,62 @@ if (soloSignedInOnThisPhone() || (typeof location !== "undefined" && location.pa
 // wrong while still loading. This splash fills that gap instead.
 // A coach's splash is dark like the console it opens into, so a cold open
 // doesn't flash white between the dark launch screen and the console.
-function SessionLoadingScreen() {
+export function SessionLoadingScreen() {
   const dark = lastRole === "coach";
+  const { sessionProblem, logout, authReady, sessionLoading } = useApp();
+  // #356: never a loading screen for good. A failed read shows the
+  // recovery screen at once; anything else that hasn't finished by
+  // LOADING_STALL_MS reloads once, then shows it.
+  const [stalled, setStalled] = useState(false);
+  const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine !== false));
+  useEffect(() => {
+    const t = setTimeout(() => setStalled(true), LOADING_STALL_MS);
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", off);
+    };
+  }, []);
+  const stuck = sessionProblem === "error" || stalled;
+  const [reloading, setReloading] = useState(false);
+  useEffect(() => {
+    // Only a sign-in / account wait is reloaded: a screen's code still
+    // downloading on a slow connection would start again from nothing.
+    if (!stuck || reloading || !sessionLoading) return;
+    let storage = null;
+    try {
+      storage = sessionStorage;
+    } catch {}
+    if (mayAutoReload({ storage, online, problem: sessionProblem })) {
+      setReloading(true);
+      window.location.reload();
+    }
+  }, [stuck, online, sessionProblem, reloading, sessionLoading]);
+  if (stuck && !reloading) {
+    const msg = stuckMessage({ online, problem: sessionProblem });
+    const ink = dark ? "#FFFFFF" : "#0A0A0A";
+    return (
+      <div data-testid="session-stuck" className="w-full h-screen flex items-center justify-center px-6" style={{ backgroundColor: dark ? CLIENT_DARK_BG : BG, color: ink }}>
+        <div className="max-w-sm w-full text-center">
+          <Logo variant="mark" tone={dark ? "white" : "black"} className="w-10 h-10 mx-auto mb-5" />
+          <p className="font-bold text-lg mb-2">{msg.title}</p>
+          <p className="text-sm mb-6" style={{ opacity: 0.55 }}>{msg.body}</p>
+          <button type="button" onClick={() => window.location.reload()} className="text-sm font-bold px-5 py-3 rounded-xl w-full mb-3" style={{ backgroundColor: ink, color: dark ? "#000" : "#FFF" }}>
+            Try again
+          </button>
+          {authReady && (
+            <button type="button" onClick={() => logout?.().catch?.(() => {})} className="text-sm font-semibold py-2 w-full" style={{ opacity: 0.6 }}>
+              Sign out
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
   return (
     // data-apex-loading: the iPhone app waits for a real screen before
     // uncovering the page after a purchase (#161).

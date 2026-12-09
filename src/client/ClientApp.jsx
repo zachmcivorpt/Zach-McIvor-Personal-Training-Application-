@@ -97,7 +97,7 @@ import { localDateKey } from "../lib/dateKey";
 import { QUEUED, localFirst, onLocalWriteFailed } from "../lib/offlineWrite";
 import { MessageComposerInput } from "../components/MessageComposerInput";
 import { useTextEntryFocused } from "../lib/textEntryFocus";
-import { ChatBubble, ChatComposer, ChatDayDivider, NO_TEXT_SELECT, bubbleTone, chatRows, chatTime, isMediaOnly, useStickToBottom } from "../components/Chat";
+import { ChatBubble, ChatComposer, ChatDayDivider, ChatVideo, NO_TEXT_SELECT, bubbleTone, chatRows, chatTime, isMediaOnly, useStickToBottom } from "../components/Chat";
 import { WHOOP_CLIENT_ID } from "../lib/config";
 import { db as firestore } from "../lib/firebase";
 import { isMealPlanEnded } from "../lib/mealPlanEnd";
@@ -8529,7 +8529,7 @@ export function MessagesSheet({ open, onClose, user, thread, onSend, coachName }
                 // On the blue bubble, mine + dark={false} gives white labels.
                 <VoiceNotePlayer attachment={m.attachment} mine={mine} dark={mine ? false : dark} />
               ) : m.attachment && m.attachment.type === "video" ? (
-                <video src={`${m.attachment.url}#t=0.001`} controls playsInline preload="metadata" className={`${isMediaOnly(m) ? "block rounded-[16px] max-w-[240px]" : "mt-2 rounded-xl max-w-[220px]"} w-full bg-black`} />
+                <ChatVideo url={m.attachment.url} className={`${isMediaOnly(m) ? "block rounded-[16px] max-w-[240px]" : "mt-2 rounded-xl max-w-[220px]"} w-full overflow-hidden bg-black`} />
               ) : m.attachment && m.attachment.type === "image" ? (
                 <a href={m.attachment.url} target="_blank" rel="noopener noreferrer" className={isMediaOnly(m) ? "block" : "block mt-2"}>
                   <img src={m.attachment.url} alt={m.attachment.name || "Photo"} loading="eager" decoding="async" className={`w-full object-cover ${isMediaOnly(m) ? "max-w-[240px] rounded-[16px]" : "max-w-[220px] rounded-xl"}`} />
