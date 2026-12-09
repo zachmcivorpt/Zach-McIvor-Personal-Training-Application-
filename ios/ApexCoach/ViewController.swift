@@ -223,6 +223,91 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
         spinner.startAnimating()
 
         loadSite()
+        startWhiteWatch()
+    }
+
+    // MARK: White-screen watch (#364)
+    //
+    // The owner still saw a white screen after sending a video (#363 took the
+    // clip out of the page). Whatever leaves WebKit not painting, the app
+    // must never sit on it: every 1.5 s while the app is in front, a picture
+    // of what's really on screen is checked. All white for two checks in a
+    // row, with no loading screen up, no sheet over it and no purchase in
+    // progress → wake WebKit and re-attach the web view; still white →
+    // a brand-new web view on the same page (at most once per 30 s).
+    // A real APEX screen is never one flat white (every screen has text).
+    private var whiteWatch: Timer?
+    private var whiteStrikes = 0
+    private var whiteHealing = false
+    private var lastWhiteRebuild: Date?
+
+    private func startWhiteWatch() {
+        whiteWatch?.invalidate()
+        let timer = Timer(timeInterval: 1.5, repeats: true) { [weak self] _ in self?.whiteWatchTick() }
+        RunLoop.main.add(timer, forMode: .common)
+        whiteWatch = timer
+    }
+
+    private func whiteWatchTick() {
+        guard UIApplication.shared.applicationState == .active, webViewReady, webView != nil, !webView.isLoading,
+              !whiteHealing, purchaseCover == nil, !purchaseSheetOpen, presentedViewController == nil,
+              offlineView == nil, let cg = screenPicture()
+        else {
+            whiteStrikes = 0
+            return
+        }
+        if !ViewController.isOneColour(cg) {
+            // A normal screen: screen pictures work on this phone.
+            if screenPictureWorks == nil { screenPictureWorks = true }
+            whiteStrikes = 0
+            return
+        }
+        guard screenPictureWorks == true, ViewController.isWhite(cg) else {
+            whiteStrikes = 0
+            return
+        }
+        whiteStrikes += 1
+        guard whiteStrikes >= 2 else { return }
+        whiteStrikes = 0
+        // JavaScript still runs when WebKit has stopped painting: a loading
+        // screen (data-apex-loading) is left alone.
+        webView.evaluateJavaScript("document.querySelector('[data-apex-loading]')?1:0") { [weak self] value, _ in
+            guard let self = self else { return }
+            if ((value as? NSNumber)?.intValue ?? 0) == 1 { return }
+            self.healWhiteScreen()
+        }
+    }
+
+    private func healWhiteScreen() {
+        whiteHealing = true
+        PurchaseTrace.log("white screen seen: waking WebKit + re-attaching (#364)")
+        wakeWebKit()
+        reattachWebView()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            guard let self = self else { return }
+            let still = self.screenPicture().map { ViewController.isOneColour($0) && ViewController.isWhite($0) } ?? false
+            let recently = self.lastWhiteRebuild.map { Date().timeIntervalSince($0) < 30 } ?? false
+            if still && !recently && self.purchaseCover == nil && !self.purchaseSheetOpen {
+                self.lastWhiteRebuild = Date()
+                PurchaseTrace.log("still white: fresh web view on the same page (#364)")
+                self.rebuildWebView()
+            }
+            self.whiteHealing = false
+        }
+    }
+
+    // The first pixel is near white (the picture is already known to be one colour).
+    static func isWhite(_ cg: CGImage) -> Bool {
+        var px = [UInt8](repeating: 0, count: 4)
+        let drawn = px.withUnsafeMutableBytes { buf -> Bool in
+            guard let ctx = CGContext(
+                data: buf.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return false }
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            return true
+        }
+        return drawn && px[0] > 230 && px[1] > 230 && px[2] > 230
     }
 
     // The web view and its settings. Also used to replace a page iOS has
@@ -1226,6 +1311,7 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        PurchaseTrace.log("page process ended by iOS: reloading the same page")
         view.bringSubviewToFront(spinner)
         spinner.startAnimating()
         // Back on the page they were on, not the front page (#161).
