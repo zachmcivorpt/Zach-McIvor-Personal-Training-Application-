@@ -1,0 +1,35 @@
+# Compiles the iPhone app (with the Watch app) on GitHub's Mac runners, no
+# signing — so a Swift error shows here, readable, before Codemagic's build.
+name: iOS compile check
+on:
+  push:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-compile-check.yml"
+  workflow_dispatch:
+jobs:
+  compile:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Newest Xcode on the runner
+        run: |
+          ls -d /Applications/Xcode*.app
+          XC=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+      - name: Generate project
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate --spec project-watch.yml
+      - name: Build (no signing)
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/ApexCoach.xcodeproj -scheme ApexCoach -configuration Release \
+            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build 2>&1 | tee build.log | grep -E "error:|\*\* BUILD" || true
+          grep -q "\*\* BUILD SUCCEEDED \*\*" build.log
+      - name: Errors
+        if: failure()
+        run: grep -E "error:|fatal" build.log | sort -u | head -80 || true
