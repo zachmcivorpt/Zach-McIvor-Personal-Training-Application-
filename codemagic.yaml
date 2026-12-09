@@ -47,8 +47,17 @@ workflows:
             xcodegen generate
           fi
       - name: Set up code signing (using the stored APEX certificate + profile)
+        # #361: newer Xcode reads profiles only from UserData; Codemagic puts
+        # them in the old MobileDevice folder (every build failed from
+        # 2026-12-03 with code 89). Copy them to both.
         script: |
           xcode-project use-profiles
+          OLD="$HOME/Library/MobileDevice/Provisioning Profiles"
+          NEW="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          mkdir -p "$OLD" "$NEW"
+          cp -n "$OLD"/*.mobileprovision "$NEW"/ 2>/dev/null || true
+          cp -n "$NEW"/*.mobileprovision "$OLD"/ 2>/dev/null || true
+          ls -la "$NEW"
       - name: Increment build number to match Codemagic build
         script: |
           cd ios && agvtool new-version -all "$PROJECT_BUILD_NUMBER"
