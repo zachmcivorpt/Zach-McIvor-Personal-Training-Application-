@@ -60,6 +60,14 @@ function Preview({ manager, job, dark }) {
   const box = `w-14 h-14 rounded-[10px] shrink-0 overflow-hidden flex items-center justify-center ${dark ? "bg-white/[0.08] text-white/70" : "bg-black/[0.06] text-black/60"}`;
   // #355: never a live <video> for a clip on its way — three of them
   // decoding at once (on top of the upload) whitened the iPhone page.
+  // #360: a clip prepared by the iPhone app shows its own first frame.
+  if (job.kind === "video" && job.poster) {
+    return (
+      <div className={box}>
+        <img src={job.poster} alt="" className="w-full h-full object-cover" data-testid="upload-poster" />
+      </div>
+    );
+  }
   if (url && job.kind === "image") {
     return (
       <div className={box}>
