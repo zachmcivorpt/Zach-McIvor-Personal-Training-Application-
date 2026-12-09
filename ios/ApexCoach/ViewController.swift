@@ -162,6 +162,9 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
         config.userContentController.add(self, name: "apexRest")
         // Apple Watch workout logging (#189, WatchBridge.swift).
         config.userContentController.add(self, name: "apexWatch")
+        // Chat videos picked and shrunk natively (#360, MediaBridge.swift).
+        config.userContentController.add(self, name: "apexMedia")
+        MediaBridge.shared.presenter = self
         if PurchasesConfig.isConfigured {
             config.userContentController.add(self, name: "apexPurchases")
         }
@@ -237,6 +240,7 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
         purchases.webView = wv
         WatchBridge.shared.webView = wv
         WatchBridge.shared.webViewReplaced()
+        MediaBridge.shared.webView = wv
         return wv
     }
 
@@ -471,6 +475,10 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
             if let body = message.body as? [String: Any] { RestTimerBridge.handle(body) }
             return
         }
+        if message.name == "apexMedia" {
+            if let body = message.body as? [String: Any] { MediaBridge.shared.handle(body) }
+            return
+        }
         if message.name == "apexWatch" {
             if let body = message.body as? [String: Any] { WatchBridge.shared.handle(body) }
             return
@@ -509,6 +517,7 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "apexHealth")
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "apexRest")
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "apexWatch")
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: "apexMedia")
         if PurchasesConfig.isConfigured {
             webView.configuration.userContentController.removeScriptMessageHandler(forName: "apexPurchases")
         }

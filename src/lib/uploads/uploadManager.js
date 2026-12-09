@@ -382,7 +382,8 @@ export function createUploadManager(deps) {
       if (!uid) return;
       // Anything picked in the moment before sign-in was confirmed is this account's.
       for (const j of jobs.values()) {
-        if (!j.uid) persist(set(j.id, { uid }), j.status === "queued" ? run.get(j.id)?.blob : null);
+        if (!j.uid && j.pending) set(j.id, { uid }, { quiet: true });
+        if (!j.uid && !j.pending) persist(set(j.id, { uid }), j.status === "queued" ? run.get(j.id)?.blob : null);
       }
       pump();
       if (restoredFor === uid) return;
@@ -469,6 +470,61 @@ export function createUploadManager(deps) {
         .then(() => (jobs.has(id) ? prepareJob(id, file, { durationSec }) : null))
         .catch(() => {});
       return id;
+    },
+
+    // #360: a video the iPhone app is still preparing natively (picked in
+    // Apple's library, shrunk on the phone). The bubble shows at once with
+    // its thumbnail (`poster`); the file follows through providePending.
+    // Not kept on the phone until the file has arrived.
+    enqueuePending({ kind = "video", clientId, from, name = "Video", text = "", extra, attachmentExtra, meta }) {
+      const id = makeId();
+      jobs.set(id, {
+        id,
+        uid,
+        kind,
+        clientId,
+        from,
+        text,
+        extra: extra || null,
+        attachmentExtra: attachmentExtra || null,
+        meta: meta || null,
+        pending: true,
+        name,
+        size: 0,
+        bytesSent: 0,
+        confirmed: 0,
+        status: "preparing",
+        prepareProgress: 0,
+        createdAt: now(),
+      });
+      emit();
+      return id;
+    },
+    updatePending(id, { poster, durationSec, prepareProgress } = {}) {
+      const j = jobs.get(id);
+      if (!j || !j.pending) return;
+      const patch = {};
+      if (poster) patch.poster = poster;
+      if (durationSec > 0) patch.durationSec = durationSec;
+      if (prepareProgress != null) patch.prepareProgress = Math.max(j.prepareProgress || 0, Math.min(0.99, prepareProgress));
+      set(id, patch, { quiet: prepareProgress != null && poster == null && !progressEmit(now()) });
+    },
+    // → false when the job is gone (cancelled): the sender stops.
+    providePending(id, file) {
+      const j = jobs.get(id);
+      if (!j || !j.pending || j.status === "canceled") return false;
+      const next = set(id, { pending: false, name: file.name || j.name, size: file.size, dedupeKey: [j.clientId, j.from, j.kind, file.name || "", file.size].join("|") });
+      rt(id).blob = file;
+      prepChain = prepChain.then(() => (jobs.has(id) ? prepareJob(id, file, { durationSec: next.durationSec }) : null)).catch(() => {});
+      return true;
+    },
+    failPending(id, message) {
+      const j = jobs.get(id);
+      if (!j || !j.pending) return;
+      set(id, { status: "failed", permanent: true, error: message || "That video couldn't be prepared — please choose it again." });
+    },
+    isPending(id) {
+      return !!jobs.get(id)?.pending;
     },
 
     pause(id) {

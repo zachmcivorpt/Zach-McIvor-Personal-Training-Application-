@@ -3,6 +3,7 @@ import { useApp } from "../lib/AppContext";
 import { FullScreenOverlay, Avatar } from "../components/ui";
 import { Search, ChevronLeft, MessageCircle, FileText, X, Reply } from "lucide-react";
 import { chatUploads, useThreadUploadCount } from "../lib/uploads/chatUploads";
+import { pickVideosNatively } from "../lib/uploads/nativeMedia";
 import { ThreadUploadQueue } from "../components/UploadQueue";
 import { useVoiceRecorder, voiceNotesSupported } from "../lib/voiceNote";
 import { VoiceRecordingBar, VoiceNotePlayer } from "../components/VoiceNote";
@@ -111,6 +112,23 @@ export function ThreadMessages({ client, aboveTabBar = false }) {
     chatUploads.enqueue({ kind, clientId: client.id, from: "coach", file, extra: replyTo ? { replyTo } : undefined, ...opts });
     setReplyTo(null);
     stickToBottom();
+  }
+
+  // #360: in the iPhone app videos come from Apple's library and are shrunk
+  // on the phone (MediaBridge.swift) — never WebKit's file input.
+  function pickVideo() {
+    const opened = pickVideosNatively({
+      manager: chatUploads,
+      clientId: client.id,
+      from: "coach",
+      extra: replyTo ? { replyTo } : undefined,
+      onPicked: () => {
+        setUploadError("");
+        setReplyTo(null);
+        stickToBottom();
+      },
+    });
+    if (!opened) videoInputRef.current?.click();
   }
 
   async function sendVoiceNote() {
@@ -229,7 +247,7 @@ export function ThreadMessages({ client, aboveTabBar = false }) {
             onSend={send}
             placeholder={replyTo ? "Write your feedback..." : `Message ${client.name?.split(" ")[0] || "your client"}...`}
             onPickPhoto={() => imageInputRef.current?.click()}
-            onPickVideo={() => videoInputRef.current?.click()}
+            onPickVideo={pickVideo}
             onPickPdf={() => pdfInputRef.current?.click()}
             canRecord={canRecord}
             onRecord={recorder.start}

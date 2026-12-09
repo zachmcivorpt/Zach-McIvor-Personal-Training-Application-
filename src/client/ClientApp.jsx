@@ -73,6 +73,7 @@ import {
 } from "lucide-react";
 import { enablePush, disablePush, pushSupported, isNativeApp } from "../lib/push";
 import { chatUploads, useThreadUploadCount } from "../lib/uploads/chatUploads";
+import { pickVideosNatively } from "../lib/uploads/nativeMedia";
 import { useUploadSelect } from "../lib/uploads/uploadManager";
 import { ThreadUploadQueue, uploadStatusLine } from "../components/UploadQueue";
 import { chatViewport, chatPageStyle } from "./chatViewport";
@@ -3158,7 +3159,22 @@ export function WorkoutSession({
   const formCheckStatus = useMemo(() => JSON.parse(formCheckKey), [formCheckKey]);
 
   function startFormCheck(exMeta, exerciseName, rows) {
-    formCheckTargetRef.current = { exerciseId: exMeta.exerciseId, exerciseName, ...formCheckSet(rows) };
+    const target = { exerciseId: exMeta.exerciseId, exerciseName, ...formCheckSet(rows) };
+    formCheckTargetRef.current = target;
+    // #360: in the iPhone app, Apple's library + the phone's own compression.
+    if (
+      onSendFormCheck &&
+      pickVideosNatively({
+        manager: chatUploads,
+        clientId,
+        from: "client",
+        limit: 1,
+        text: formCheckMessageText(target),
+        attachmentExtra: { formCheck: target },
+        meta: { formCheckExerciseId: target.exerciseId },
+      })
+    )
+      return;
     formCheckInputRef.current?.click();
   }
 
@@ -8430,6 +8446,20 @@ export function MessagesSheet({ open, onClose, user, thread, onSend, coachName }
     stickToBottom();
   };
   const handleVideoFile = pickFile("video");
+  // #360: in the iPhone app videos come from Apple's library and are shrunk
+  // on the phone (MediaBridge.swift) — never WebKit's file input.
+  function pickVideo() {
+    const opened = pickVideosNatively({
+      manager: chatUploads,
+      clientId: user.id,
+      from: "client",
+      onPicked: () => {
+        setUploadError("");
+        stickToBottom();
+      },
+    });
+    if (!opened) videoInputRef.current?.click();
+  }
   const handlePdfFile = pickFile("pdf");
   const handleImageFile = pickFile("image");
 
@@ -8597,7 +8627,7 @@ export function MessagesSheet({ open, onClose, user, thread, onSend, coachName }
             onSend={send}
             placeholder="Message your coach..."
             onPickPhoto={() => imageInputRef.current?.click()}
-            onPickVideo={() => videoInputRef.current?.click()}
+            onPickVideo={pickVideo}
             videoLabel="Form check"
             onPickPdf={() => pdfInputRef.current?.click()}
             canRecord={canRecord}
