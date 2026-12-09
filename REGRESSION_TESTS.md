@@ -4393,6 +4393,13 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Tests**: `src/client/chatViewport357.test.jsx` — the real `MessagesSheet` in iPhone-app mode gets a nonsense reading + a file pick and stays pinned (fails on the old ClientApp.jsx: `top: 2000px`, checked by stashing it); readings rules for the app and Safari. `chatScroll321.test.jsx` updated (no reading → pinned with CSS); `clientMessaging320` passes.
 - **Needs the iPhone**: client app, light mode, chat → + → Video → pick 1–3 clips: the chat stays, uploads show in it.
 
+### 358. Client chat still white after the photo library (owner, 2026-12-09): the wake must run however the library closes
+
+- **Audit of the last 48 h**: every web change on the pick → upload path (#345–#357) re-checked. The real client chat was run in Chromium as the iPhone app (keyboard up, + → Form check, library opens with nonsense screen readings, clip picked, library closes), 3 runs light + 3 dark: the chat stayed on screen every time; the pre-#357 code went 100% white under the same steps. What's left is native: iOS can leave WebKit's drawing frozen after the library closes (white in the light client app; the dark coach console doesn't show it as white), and the page is only redrawn when the app wakes WebKit. The owner's report ("I had to go back in", uploads back at 0%) is that freeze, then the app's return-to-app check rebuilding the page.
+- **Fix** (native, `ViewController.swift`): #353 woke WebKit only when the library closed through this screen's `dismiss`. A library swiped down, or closed by WebKit / iOS itself, never called it — no wake, white page. Now every sheet presented from this screen (`present` override) is watched (0.3 s timer on the common run loop) until `presentedViewController` is gone, whichever way it closed, then `wakeAfterSheet()` (now / 0.5 s / 1.5 s). Wake only; never a reload or a new web view; skipped during purchases.
+- **Tests**: `src/lib/pickerWake353.test.js` new case (present override calls super, watches until the sheet is gone, wakes, never reloads) — fails without the fix. #166 / purchase reveal / `afterPurchaseWhiteScreen` pass.
+- **Ships**: in the next App Store build — merging to main starts Codemagic's iOS build, which goes to TestFlight by itself (#353 is in it too).
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical
