@@ -28,3 +28,14 @@ describe("#353 wake WebKit after the photo / file picker", () => {
     expect(main).not.toMatch(/setupRepaintAfterPicker/);
   });
 });
+
+describe("#358 the wake runs however the photo library closes", () => {
+  it("every sheet presented from the app is watched until it's gone, then WebKit is woken (wake only)", () => {
+    const watch = swift.slice(swift.indexOf("override func present(_ viewControllerToPresent"), swift.indexOf("// Makes WebKit draw the page again after Apple's sheet"));
+    expect(watch).toMatch(/super\.present\(viewControllerToPresent, animated: flag, completion: completion\)/);
+    expect(watch).toMatch(/presentedViewController == nil/);
+    expect(watch).toMatch(/self\.wakeAfterSheet\(\)/);
+    expect(watch).toMatch(/RunLoop\.main\.add\(timer, forMode: \.common\)/);
+    expect(watch).not.toMatch(/rebuildWebView|reattachWebView|loadSite|reload\(/);
+  });
+});

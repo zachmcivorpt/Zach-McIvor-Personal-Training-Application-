@@ -1068,6 +1068,34 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
         }
     }
 
+    // #358: the photo library can also close without calling dismiss on this
+    // screen (swiped down, or closed by WebKit / iOS itself), and then #353's
+    // wake never ran — the page stayed white. Every sheet presented from this
+    // screen is now watched until it's gone, whichever way it closes, and
+    // WebKit is woken then. A wake only: the page and any upload carry on.
+    private var sheetWatch: Timer?
+
+    override func present(_ viewControllerToPresent: UIViewController, animated flag: Bool, completion: (() -> Void)? = nil) {
+        super.present(viewControllerToPresent, animated: flag, completion: completion)
+        watchUntilSheetCloses()
+    }
+
+    private func watchUntilSheetCloses() {
+        sheetWatch?.invalidate()
+        let timer = Timer(timeInterval: 0.3, repeats: true) { [weak self] t in
+            guard let self = self else {
+                t.invalidate()
+                return
+            }
+            guard self.presentedViewController == nil else { return }
+            t.invalidate()
+            self.sheetWatch = nil
+            self.wakeAfterSheet()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        sheetWatch = timer
+    }
+
     // Makes WebKit draw the page again after Apple's sheet (#166, #173).
     //  1. "The app came to the front" for the web view's window scene — the
     //     signal WebKit (ApplicationStateTracker) unfreezes a page on. ONLY
