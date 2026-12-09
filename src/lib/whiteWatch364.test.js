@@ -15,7 +15,7 @@ describe("white-screen watch (#364)", () => {
   it("only acts on all-white twice in a row, never on a loading screen, a sheet or a purchase", () => {
     const tick = swift.slice(swift.indexOf("private func whiteWatchTick()"), swift.indexOf("private func healWhiteScreen()"));
     expect(tick).toMatch(/whiteStrikes >= 2/);
-    expect(tick).toMatch(/isWhite\(cg\)/);
+    expect(tick).toMatch(/isOneColour\(cg\)/); // any flat colour since #370 (dark mode blank is black)
     expect(tick).toMatch(/data-apex-loading/);
     expect(tick).toMatch(/presentedViewController == nil/);
     expect(tick).toMatch(/purchaseCover == nil, !purchaseSheetOpen/);

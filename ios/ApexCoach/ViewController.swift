@@ -270,7 +270,11 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
             whiteStrikes = 0
             return
         }
-        guard screenPictureWorks == true, ViewController.isWhite(cg) else {
+        // #370: any one flat colour, not only white — in dark mode the
+        // blank page is BLACK, and the watch never saw it (owner: "every
+        // time after the first, a blank screen"). Every APEX screen has
+        // something on it; loading screens are skipped below.
+        guard screenPictureWorks == true else {
             whiteStrikes = 0
             return
         }
@@ -293,7 +297,7 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
         reattachWebView()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             guard let self = self else { return }
-            let still = self.screenPicture().map { ViewController.isOneColour($0) && ViewController.isWhite($0) } ?? false
+            let still = self.screenPicture().map { ViewController.isOneColour($0) } ?? false
             let recently = self.lastWhiteRebuild.map { Date().timeIntervalSince($0) < 30 } ?? false
             if still && !recently && self.purchaseCover == nil && !self.purchaseSheetOpen {
                 self.lastWhiteRebuild = Date()

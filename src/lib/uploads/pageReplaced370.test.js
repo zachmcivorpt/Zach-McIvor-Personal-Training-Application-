@@ -112,6 +112,14 @@ describe("a fresh page picks the video up again (#370)", () => {
     expect(mb).toMatch(/"type": "streamed"[\s\S]{0,200}\], file: file\)/);
   });
 
+  it("a blank page in DARK mode (one flat black) is caught too, not only white", () => {
+    const tick = vc.slice(vc.indexOf("private func whiteWatchTick()"), vc.indexOf("private func healWhiteScreen()"));
+    expect(tick).toMatch(/isOneColour\(cg\)/);
+    expect(tick).not.toMatch(/isWhite\(/);
+    const heal = vc.slice(vc.indexOf("private func healWhiteScreen()"), vc.indexOf("private func replacePageUnlessUploading()"));
+    expect(heal).not.toMatch(/isWhite\(/);
+  });
+
   it("a page still blank under an upload is replaced after one more wake (never kept blank)", () => {
     const guard = vc.slice(vc.indexOf("private func replacePageUnlessUploading()"), vc.indexOf("static func isWhite"));
     expect(guard).toMatch(/wakeWebKit\(\)/);
