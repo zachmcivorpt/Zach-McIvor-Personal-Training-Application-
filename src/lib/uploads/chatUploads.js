@@ -5,7 +5,7 @@ import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { storage, auth } from "../firebase";
 import { prepareMessageAttachment, reportStorageRefused, STORAGE_REFUSED_MESSAGE } from "../storage";
 import { createUploadManager, useUploadJobs, useUploadSelect } from "./uploadManager";
-import { runResumableUpload, cancelSession, downloadUrlFor, uploadError } from "./resumableUpload";
+import { runResumableUpload, cancelSession, downloadUrlFor, uploadError, parseJson, baseHeaders, resumableMetadataBody, STORAGE_HOST, enc } from "./resumableUpload";
 import { runNativeUpload } from "./nativeUpload";
 import { nativeMediaReceiver } from "./nativeMedia";
 import { idbUploadStore } from "./uploadStore";
@@ -60,8 +60,17 @@ let protocolBroken = false;
 async function firebaseUpload({ job, blob, session, onSession, onProgress, signal }) {
   const { bucket, appId } = bucketAndApp();
   if (blob?.nativeRef) {
-    // #363: the iPhone app uploads its own file; the page only steers.
     const native = nativeMediaReceiver();
+    // #368: uploaded by the phone while it was being shrunk, to this path.
+    if (bucket && blob.streamedPath && blob.streamedPath === job.path) {
+      const url = downloadUrlFor(bucket, job.path, parseJson(blob.streamedBody));
+      if (url) {
+        onProgress?.(blob.size, blob.size, 0);
+        native?.release(blob.nativeId);
+        return { url };
+      }
+    }
+    // #363: the iPhone app uploads its own file; the page only steers.
     if (!native) throw uploadError("bad", "That video is no longer on the phone — please choose it again.");
     const { resource } = await runNativeUpload({ native, bucket, appId, path: job.path, ref: blob, metadata: job.metadata, getToken, session, onSession, onProgress, signal });
     const url = downloadUrlFor(bucket, job.path, resource) || (await getDownloadURL(ref(storage, job.path)));
@@ -78,6 +87,25 @@ async function firebaseUpload({ job, blob, session, onSession, onProgress, signa
     protocolBroken = true;
     return sdkUpload({ job, blob, signal, onProgress });
   }
+}
+
+// #368: the phone uploads a picked clip WHILE shrinking it. Its upload
+// starts at the same path and with the same metadata the job will have
+// (prepareMessageAttachment: stamp = createdAt-<id tail>, name video-<id>.mp4),
+// so the finished upload is the job's own file.
+export const STREAM_METADATA = { contentType: "video/mp4", cacheControl: "public, max-age=31536000, immutable" };
+export async function nativeStreamParams(job, nativeId, { bucket, appId } = bucketAndApp(), token) {
+  if (!job || !bucket || protocolBroken) return null;
+  const name = `video-${nativeId}.mp4`;
+  const stamp = `${job.createdAt}-${String(job.id).slice(-6)}`;
+  const path = `messageVideos/${job.clientId}/${stamp}_${name}`;
+  const t = token || (await getToken(false));
+  return {
+    startUrl: `${STORAGE_HOST}/b/${enc(bucket)}/o?name=${enc(path)}`,
+    path,
+    headers: baseHeaders(t, appId),
+    metadata: resumableMetadataBody(path, { type: "video/mp4" }, STREAM_METADATA),
+  };
 }
 
 export const chatUploads = createUploadManager({
@@ -102,6 +130,24 @@ export const chatUploads = createUploadManager({
 // on screen; the stall watchdog runs every 2 s (it never counts time the
 // app spent in the background).
 if (typeof window !== "undefined") {
+  nativeMediaReceiver()?.setStreamProvider(({ jobId, nativeId, manager }) => {
+    if (manager !== chatUploads) return null;
+    const job = chatUploads.get(jobId);
+    return job ? nativeStreamParams(job, nativeId) : null;
+  });
+  // #369: tell the iPhone app while any upload is unfinished, so its
+  // white-page checks never replace the page under it (that lost the video).
+  let lastActive = -1;
+  chatUploads.subscribe(() => {
+    const active = (chatUploads.getSnapshot() || []).filter((j) => !["done", "canceled", "failed"].includes(j.status)).length;
+    if (active === lastActive) return;
+    lastActive = active;
+    try {
+      window.webkit?.messageHandlers?.apexMedia?.postMessage({ action: "pageUploads", active });
+    } catch {
+      /* older app build */
+    }
+  });
   window.addEventListener("online", () => chatUploads.onOnline());
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) chatUploads.onVisible();
