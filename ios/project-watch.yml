@@ -26,7 +26,7 @@ targets:
       path: ApexWatch-Info.plist
       properties:
         CFBundleDisplayName: APEX
-        CFBundleShortVersionString: "1.0.5"
+        CFBundleShortVersionString: "1.0.6"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         WKApplication: true
         WKCompanionAppBundleIdentifier: com.apexcoaching.platform
@@ -39,7 +39,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.apexcoaching.platform.watchkitapp
-        MARKETING_VERSION: "1.0.5"
+        MARKETING_VERSION: "1.0.6"
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "4"
