@@ -134,6 +134,47 @@ export function useStickToBottom(containerRef, deps = []) {
       window.visualViewport?.removeEventListener("resize", onResize);
     };
   });
+  // #359: anything in the list that changes size later — a video learning
+  // its real (often tall, portrait) shape, a photo decoding, an upload bubble
+  // changing — grew the list without re-pinning, so the chat sat part-way up
+  // ("glitches up"). Every message row is watched; while the reader is at the
+  // bottom, any change in size keeps them there.
+  // (Set up once per list element: the list mounts only when the chat opens.)
+  const watchRef = useRef(null);
+  useEffect(() => {
+    const el = containerRef.current;
+    if (watchRef.current?.el === el) return;
+    watchRef.current?.stop();
+    watchRef.current = null;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let frame = 0;
+    const ro = new ResizeObserver(() => {
+      if (!atBottomRef.current) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(pin);
+    });
+    const watched = new Set();
+    const sync = () => {
+      for (const child of el.children) {
+        if (!watched.has(child)) {
+          watched.add(child);
+          ro.observe(child);
+        }
+      }
+    };
+    sync();
+    const mo = typeof MutationObserver !== "undefined" ? new MutationObserver(sync) : null;
+    mo?.observe(el, { childList: true });
+    watchRef.current = {
+      el,
+      stop: () => {
+        cancelAnimationFrame(frame);
+        ro.disconnect();
+        mo?.disconnect();
+      },
+    };
+  });
+  useEffect(() => () => watchRef.current?.stop(), []);
   useEffect(() => {
     if (!atBottomRef.current) return;
     pin();

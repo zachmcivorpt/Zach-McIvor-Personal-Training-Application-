@@ -4400,6 +4400,12 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Tests**: `src/lib/pickerWake353.test.js` new case (present override calls super, watches until the sheet is gone, wakes, never reloads) — fails without the fix. #166 / purchase reveal / `afterPurchaseWhiteScreen` pass.
 - **Ships**: in the next App Store build — merging to main starts Codemagic's iOS build, which goes to TestFlight by itself (#353 is in it too).
 
+### 359. Chat randomly jumped up instead of staying on the newest message (owner, 2026-12-09)
+
+- **Root cause**: `useStickToBottom` (Chat.jsx) re-pinned only when a message was added, the keyboard moved, or 120 ms after. Anything that grew LATER — a video learning its real (portrait, often 2–3× taller) shape, a photo arriving on a slow connection, an upload bubble changing — made the list taller with the scroll position unchanged, so the chat sat part-way up.
+- **Fix**: every row of the list is watched (`ResizeObserver`, new rows picked up by a `MutationObserver`); while the reader is at the bottom, any change in size puts them back at the bottom on the next frame. A reader who scrolled up is never pulled down. Both chats (coach and client) use this hook.
+- **Tests**: `src/components/chatPinned359.test.jsx` (3 — all fail without the fix). Real client chat in Chromium (iPhone size) with portrait photos arriving 0.8–2 s late: old code ended 1,680 px above the bottom (2 / 2 runs); new code at the bottom 3 / 3 runs.
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical
