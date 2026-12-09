@@ -45,6 +45,9 @@ export function createNativeMediaReceiver(win = window) {
   const items = new Map(); // native id → { manager, jobId, parts, received }
   const uploads = new Map(); // uploadId → { resolve, reject, onProgress }
   let seq = 0;
+  // #368: gives the phone the upload's start (Firebase resumable) for each
+  // picked clip, so it uploads WHILE shrinking. Set by chatUploads.
+  let streamProvider = null;
 
   function jobGone(item) {
     return !item || !item.manager.isPending(item.jobId);
@@ -73,6 +76,14 @@ export function createNativeMediaReceiver(win = window) {
             meta: req.meta,
           });
           items.set(id, { manager: req.manager, jobId, parts: [], received: 0 });
+          if (streamProvider) {
+            Promise.resolve()
+              .then(() => streamProvider({ jobId, nativeId: id, manager: req.manager }))
+              .then((p) => {
+                if (p && req.manager.isPending(jobId)) post(win, { action: "stream", id, ...p });
+              })
+              .catch(() => {});
+          }
           return jobId;
         });
         req.onPicked?.(jobIds);
@@ -106,6 +117,12 @@ export function createNativeMediaReceiver(win = window) {
       } else if (e.type === "progress") {
         // The phone's shrinking is most of the wait; handing it over is the rest.
         item.manager.updatePending(item.jobId, { prepareProgress: 0.9 * Math.max(0, Math.min(1, Number(e.fraction) || 0)) });
+      } else if (e.type === "streamed") {
+        // #368: already uploaded while it was shrunk — the job only has to
+        // turn it into a message (checked against its own path first).
+        items.delete(e.id);
+        const ref = { ...nativeFileRef(e), streamedPath: e.path || null, streamedBody: e.body || "" };
+        if (!item.manager.providePending(item.jobId, ref)) post(win, { action: "release", id: e.id });
       } else if (e.type === "ready") {
         // #363: the file stays on the phone; the job gets its reference.
         items.delete(e.id);
@@ -186,6 +203,10 @@ export function createNativeMediaReceiver(win = window) {
           reject(kindError("network", "The phone couldn't start the upload."));
         }
       });
+    },
+
+    setStreamProvider(fn) {
+      streamProvider = typeof fn === "function" ? fn : null;
     },
 
     release(nativeId) {

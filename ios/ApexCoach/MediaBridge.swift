@@ -43,6 +43,12 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate, URLSessionDat
     // Handing it to the page in pieces (#360) put the whole video in the web
     // page's memory and iOS killed the page — the white screen.
     private var readyFiles = [String: URL]()          // native id → prepared file
+    // #368: upload WHILE shrinking (Instagram-style). The page sends the
+    // Firebase resumable start for each picked clip ("stream"); the clip is
+    // written as fragmented MP4 (index first, so it still plays at once) and
+    // every finished piece goes up while the rest is still being encoded.
+    private var streamParams = [String: [String: Any]]()
+    private var streamers = [String: StreamUploader]()
     private var uploads = [Int: UploadState]()        // task id → upload
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.default
@@ -62,6 +68,10 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate, URLSessionDat
             markCancelled(id)
             if exportId == id { export?.cancelExport() }
             stopUploads(nativeId: id)
+            lock.lock()
+            let streamer = streamers.removeValue(forKey: id)
+            lock.unlock()
+            streamer?.abort()
             release(id)
         } else if action == "upload" {
             startUpload(body)
@@ -69,6 +79,10 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate, URLSessionDat
             stopUpload(uploadId: uploadId)
         } else if action == "release", let id = body["id"] as? String {
             release(id)
+        } else if action == "stream", let id = body["id"] as? String {
+            lock.lock()
+            streamParams[id] = body
+            lock.unlock()
         }
     }
 
@@ -173,7 +187,30 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate, URLSessionDat
             let send: (URL?) -> Void = { smaller in
                 // The file that goes is kept until the page releases it.
                 if smaller != nil { try? FileManager.default.removeItem(at: source) }
-                self.announceReady(id: id, file: smaller ?? source)
+                let file = smaller ?? source
+                self.lock.lock()
+                let streamer = self.streamers.removeValue(forKey: id)
+                self.lock.unlock()
+                // #368: the clip went up while it was being shrunk: finish it.
+                if let streamer = streamer, smaller != nil, let total = MediaBridge.size(of: file) {
+                    streamer.finish(total: total) { body in
+                        if let body = body {
+                            self.lock.lock()
+                            self.readyFiles[id] = file
+                            self.lock.unlock()
+                            self.send([
+                                "type": "streamed", "id": id, "name": "video-\(id).mp4", "mime": "video/mp4",
+                                "size": NSNumber(value: total), "path": streamer.path, "body": body,
+                            ])
+                        } else {
+                            self.announceReady(id: id, file: file) // the normal upload instead
+                        }
+                        done()
+                    }
+                    return
+                }
+                streamer?.abort()
+                self.announceReady(id: id, file: file)
                 done()
             }
             if let compact = compact {
@@ -209,14 +246,33 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate, URLSessionDat
         try? FileManager.default.removeItem(at: out)
         let reader: AVAssetReader
         let writer: AVAssetWriter
+        lock.lock()
+        let params = streamParams.removeValue(forKey: id)
+        lock.unlock()
+        var sink: SegmentSink?
         do {
             reader = try AVAssetReader(asset: asset)
-            writer = try AVAssetWriter(outputURL: out, fileType: .mp4)
+            if let params = params, let streamer = StreamUploader(id: id, file: out, params: params),
+               let fileSink = SegmentSink(file: out, durationSeconds: CMTimeGetSeconds(asset.duration), uploader: streamer) {
+                // #368: fragmented MP4, delivered piece by piece as it's encoded.
+                writer = AVAssetWriter(contentType: UTType.mpeg4Movie)
+                writer.outputFileTypeProfile = .mpeg4AppleHLS
+                writer.preferredOutputSegmentInterval = CMTime(seconds: 2, preferredTimescale: 600)
+                writer.initialSegmentStartTime = .zero
+                writer.delegate = fileSink
+                sink = fileSink
+                lock.lock()
+                streamers[id] = streamer
+                lock.unlock()
+                streamer.begin()
+            } else {
+                writer = try AVAssetWriter(outputURL: out, fileType: .mp4)
+                writer.shouldOptimizeForNetworkUse = true
+            }
         } catch {
             done(nil)
             return
         }
-        writer.shouldOptimizeForNetworkUse = true
 
         let natural = video.naturalSize
         let longSide = max(natural.width, natural.height)
@@ -288,9 +344,23 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate, URLSessionDat
             }
         }
 
+        // #368: fragmented writing must keep the sound; if this phone can't
+        // add it that way, the clip is shrunk the normal way instead.
+        if sink != nil, !asset.tracks(withMediaType: .audio).isEmpty, audioInput == nil {
+            sink?.close()
+            lock.lock()
+            let streamer = streamers.removeValue(forKey: id)
+            lock.unlock()
+            streamer?.abort()
+            try? FileManager.default.removeItem(at: out)
+            transcode(id: id, asset: asset, source: source, done: done)
+            return
+        }
+
         guard reader.startReading(), writer.startWriting() else {
             reader.cancelReading()
             writer.cancelWriting()
+            sink?.close()
             try? FileManager.default.removeItem(at: out)
             done(nil)
             return
@@ -331,13 +401,16 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate, URLSessionDat
             if cancelled || reader.status == .failed || writer.status == .failed {
                 reader.cancelReading()
                 writer.cancelWriting()
+                sink?.close()
                 try? FileManager.default.removeItem(at: out)
                 done(nil)
                 return
             }
             writer.finishWriting {
-                var keep = writer.status == .completed
-                if keep, let outSize = MediaBridge.size(of: out), let sourceSize = MediaBridge.size(of: source), outSize >= sourceSize {
+                sink?.close()
+                var keep = writer.status == .completed && !(sink?.failed ?? false)
+                // Streamed pieces are already on their way: keep it whatever its size.
+                if keep, sink == nil, let outSize = MediaBridge.size(of: out), let sourceSize = MediaBridge.size(of: source), outSize >= sourceSize {
                     keep = false
                 }
                 if keep {
@@ -621,6 +694,304 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate, URLSessionDat
 
 // Flags shared with the reader / writer queues (a class, so the closures
 // share one copy).
+// #368: receives the fragmented MP4 as AVAssetWriter makes it: appends each
+// piece to the file and tells the uploader how much there is. The first
+// piece (the index) gets the clip's length written in (a `mehd` box and the
+// movie header's duration), so players show the right length and can seek.
+private final class SegmentSink: NSObject, AVAssetWriterDelegate {
+    private let handle: FileHandle
+    private let durationSeconds: Double
+    private let uploader: StreamUploader
+    private var total: Int64 = 0
+    private(set) var failed = false
+    private let lock = NSLock()
+
+    init?(file: URL, durationSeconds: Double, uploader: StreamUploader) {
+        FileManager.default.createFile(atPath: file.path, contents: nil)
+        guard let h = try? FileHandle(forWritingTo: file) else { return nil }
+        handle = h
+        self.durationSeconds = durationSeconds
+        self.uploader = uploader
+    }
+
+    func assetWriter(_ writer: AVAssetWriter, didOutputSegmentData segmentData: Data, segmentType: AVAssetSegmentType, segmentReport: AVAssetSegmentReport?) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !failed else { return }
+        var data = segmentData
+        if segmentType == .initialization {
+            data = SegmentSink.withDuration(segmentData, seconds: durationSeconds)
+        }
+        handle.write(data)
+        total += Int64(data.count)
+        uploader.appended(total: total)
+    }
+
+    func close() {
+        lock.lock()
+        handle.closeFile()
+        lock.unlock()
+    }
+
+    // MARK: MP4 boxes
+
+    private static func u32(_ d: [UInt8], _ o: Int) -> UInt32 {
+        return UInt32(d[o]) << 24 | UInt32(d[o + 1]) << 16 | UInt32(d[o + 2]) << 8 | UInt32(d[o + 3])
+    }
+
+    private static func put32(_ d: inout [UInt8], _ o: Int, _ v: UInt32) {
+        d[o] = UInt8(v >> 24 & 0xff); d[o + 1] = UInt8(v >> 16 & 0xff); d[o + 2] = UInt8(v >> 8 & 0xff); d[o + 3] = UInt8(v & 0xff)
+    }
+
+    private static func type(_ d: [UInt8], _ o: Int) -> String {
+        return String(bytes: d[(o + 4)..<(o + 8)], encoding: .ascii) ?? ""
+    }
+
+    // Children of the box at `start` (header 8 bytes): [(type, offset, size)].
+    private static func children(_ d: [UInt8], from: Int, to: Int) -> [(String, Int, Int)] {
+        var out = [(String, Int, Int)]()
+        var o = from
+        while o + 8 <= to {
+            let size = Int(u32(d, o))
+            guard size >= 8, o + size <= to else { break }
+            out.append((type(d, o), o, size))
+            o += size
+        }
+        return out
+    }
+
+    static func withDuration(_ data: Data, seconds: Double) -> Data {
+        guard seconds.isFinite, seconds > 0 else { return data }
+        var d = [UInt8](data)
+        guard let moov = children(d, from: 0, to: d.count).first(where: { $0.0 == "moov" }) else { return data }
+        let kids = children(d, from: moov.1 + 8, to: moov.1 + moov.2)
+        guard let mvhd = kids.first(where: { $0.0 == "mvhd" }), let mvex = kids.first(where: { $0.0 == "mvex" }),
+              !children(d, from: mvex.1 + 8, to: mvex.1 + mvex.2).contains(where: { $0.0 == "mehd" })
+        else { return data }
+        let version = d[mvhd.1 + 8]
+        let timescaleAt = mvhd.1 + (version == 1 ? 28 : 20)
+        guard timescaleAt + 12 <= mvhd.1 + mvhd.2 else { return data }
+        let timescale = Double(u32(d, timescaleAt))
+        guard timescale > 0 else { return data }
+        let units = UInt64((seconds * timescale).rounded())
+        if version == 1 {
+            put32(&d, timescaleAt + 4, UInt32(units >> 32))
+            put32(&d, timescaleAt + 8, UInt32(units & 0xffff_ffff))
+        } else if units <= UInt64(UInt32.max) {
+            put32(&d, timescaleAt + 4, UInt32(units))
+        }
+        // mehd, version 1: size 20, "mehd", version/flags, 64-bit duration.
+        var mehd = [UInt8](repeating: 0, count: 20)
+        put32(&mehd, 0, 20)
+        mehd[4] = 0x6d; mehd[5] = 0x65; mehd[6] = 0x68; mehd[7] = 0x64
+        mehd[8] = 1
+        put32(&mehd, 12, UInt32(units >> 32))
+        put32(&mehd, 16, UInt32(units & 0xffff_ffff))
+        d.insert(contentsOf: mehd, at: mvex.1 + 8)
+        put32(&d, mvex.1, UInt32(mvex.2 + 20))
+        put32(&d, moov.1, UInt32(moov.2 + 20))
+        return Data(d)
+    }
+}
+
+// #368: one Firebase Storage resumable upload fed while the clip is still
+// being encoded — the same protocol and headers the page uses (#354): start
+// (no total length yet), "upload" pieces of whole 256 KB units at the
+// server's offset, then "upload, finalize" with the rest. A failed request is
+// retried after asking the server what it has ("query"); anything it can't
+// recover → nil, and the clip goes up the normal way once it's ready.
+final class StreamUploader {
+    static let unit: Int64 = 256 * 1024
+    static let piece: Int64 = 2 * 1024 * 1024
+    static let maxPiece: Int64 = 8 * 1024 * 1024
+
+    let id: String
+    let file: URL
+    let path: String
+    private let startURL: URL
+    private let headers: [String: String]
+    private let metadata: Data
+    private let q = DispatchQueue(label: "apex.media.stream")
+    private let session = URLSession(configuration: .default)
+    private var uploadURL: URL?
+    private var written: Int64 = 0
+    private var sent: Int64 = 0
+    private var inFlight = false
+    private var failed = false
+    private var finalTotal: Int64?
+    private var completion: ((String?) -> Void)?
+
+    init?(id: String, file: URL, params: [String: Any]) {
+        guard let start = (params["startUrl"] as? String).flatMap(URL.init(string:)),
+              let path = params["path"] as? String,
+              let body = (params["metadata"] as? String)?.data(using: .utf8)
+        else { return nil }
+        var h = [String: String]()
+        for (k, v) in (params["headers"] as? [String: Any]) ?? [:] { h[k] = "\(v)" }
+        self.id = id
+        self.file = file
+        self.path = path
+        startURL = start
+        headers = h
+        metadata = body
+    }
+
+    func begin() {
+        var request = URLRequest(url: startURL)
+        request.httpMethod = "POST"
+        headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
+        request.setValue("resumable", forHTTPHeaderField: "X-Goog-Upload-Protocol")
+        request.setValue("start", forHTTPHeaderField: "X-Goog-Upload-Command")
+        request.setValue("video/mp4", forHTTPHeaderField: "X-Goog-Upload-Header-Content-Type")
+        request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        request.httpBody = metadata
+        session.dataTask(with: request) { [weak self] _, response, _ in
+            guard let self = self else { return }
+            self.q.async {
+                let http = response as? HTTPURLResponse
+                if let http = http, http.statusCode == 200 || http.statusCode == 201,
+                   let url = http.value(forHTTPHeaderField: "X-Goog-Upload-URL").flatMap(URL.init(string:)) {
+                    self.uploadURL = url
+                    self.pump()
+                } else {
+                    self.fail()
+                }
+            }
+        }.resume()
+    }
+
+    func appended(total: Int64) {
+        q.async {
+            self.written = total
+            self.pump()
+        }
+    }
+
+    func finish(total: Int64, completion: @escaping (String?) -> Void) {
+        q.async {
+            self.written = total
+            self.finalTotal = total
+            self.completion = completion
+            if self.failed {
+                self.complete(nil)
+            } else {
+                self.pump()
+            }
+        }
+    }
+
+    func abort() {
+        q.async {
+            self.failed = true
+            self.complete(nil)
+            if let url = self.uploadURL {
+                var request = URLRequest(url: url)
+                request.httpMethod = "POST"
+                self.headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
+                request.setValue("cancel", forHTTPHeaderField: "X-Goog-Upload-Command")
+                self.session.dataTask(with: request).resume()
+            }
+        }
+    }
+
+    private func fail() {
+        failed = true
+        complete(nil)
+    }
+
+    private func complete(_ body: String?) {
+        guard let done = completion else { return }
+        completion = nil
+        done(body)
+    }
+
+    private func pump() {
+        guard !failed, !inFlight, let url = uploadURL else { return }
+        if let total = finalTotal {
+            send(url: url, offset: sent, length: total - sent, finalize: true, attempt: 0)
+            return
+        }
+        let ready = (written - sent) / StreamUploader.unit * StreamUploader.unit
+        guard ready >= StreamUploader.piece else { return }
+        send(url: url, offset: sent, length: min(ready, StreamUploader.maxPiece), finalize: false, attempt: 0)
+    }
+
+    private func read(_ offset: Int64, _ length: Int64) -> Data? {
+        guard length > 0 else { return Data() }
+        guard let h = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { h.closeFile() }
+        h.seek(toFileOffset: UInt64(offset))
+        let data = h.readData(ofLength: Int(length))
+        return data.count == Int(length) ? data : nil
+    }
+
+    private func send(url: URL, offset: Int64, length: Int64, finalize: Bool, attempt: Int) {
+        guard let data = read(offset, length) else { return fail() }
+        inFlight = true
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
+        request.setValue(finalize ? (length > 0 ? "upload, finalize" : "finalize") : "upload", forHTTPHeaderField: "X-Goog-Upload-Command")
+        request.setValue(String(offset), forHTTPHeaderField: "X-Goog-Upload-Offset")
+        session.uploadTask(with: request, from: data) { [weak self] body, response, error in
+            guard let self = self else { return }
+            self.q.async {
+                self.inFlight = false
+                guard !self.failed else { return }
+                let http = response as? HTTPURLResponse
+                let status = http?.statusCode ?? 0
+                let state = http?.value(forHTTPHeaderField: "X-Goog-Upload-Status") ?? ""
+                if error == nil, status == 200 || status == 201 {
+                    if finalize || state == "final" {
+                        self.complete(String(data: body ?? Data(), encoding: .utf8) ?? "")
+                        return
+                    }
+                    self.sent = offset + length
+                    self.pump()
+                    return
+                }
+                // 4xx other than timeouts / rate limits can't succeed by retrying.
+                let retryable = error != nil || status == 0 || status == 408 || status == 429 || status >= 500
+                guard retryable, attempt < 5 else { return self.fail() }
+                // Held "in flight" through the wait, so no second request starts.
+                self.inFlight = true
+                self.q.asyncAfter(deadline: .now() + pow(2, Double(attempt))) {
+                    self.query(url: url) { received in
+                        self.inFlight = false
+                        guard !self.failed else { return }
+                        guard let received = received else { return self.fail() }
+                        self.sent = received
+                        if let total = self.finalTotal {
+                            self.send(url: url, offset: received, length: total - received, finalize: true, attempt: attempt + 1)
+                        } else {
+                            let ready = (self.written - received) / StreamUploader.unit * StreamUploader.unit
+                            if ready >= StreamUploader.unit {
+                                self.send(url: url, offset: received, length: min(ready, StreamUploader.maxPiece), finalize: false, attempt: attempt + 1)
+                            } else {
+                                self.pump()
+                            }
+                        }
+                    }
+                }
+            }
+        }.resume()
+    }
+
+    private func query(url: URL, _ done: @escaping (Int64?) -> Void) {
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
+        request.setValue("query", forHTTPHeaderField: "X-Goog-Upload-Command")
+        session.dataTask(with: request) { [weak self] _, response, _ in
+            self?.q.async {
+                let http = response as? HTTPURLResponse
+                let received = http?.value(forHTTPHeaderField: "X-Goog-Upload-Size-Received").flatMap { Int64($0) }
+                done(http?.statusCode == 200 ? received : nil)
+            }
+        }.resume()
+    }
+}
+
 private final class UploadState {
     let uploadId: String
     let nativeId: String

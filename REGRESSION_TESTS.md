@@ -4455,6 +4455,12 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Fix**: `MediaBridge` encodes 720p H.264 at 1.6 Mbps + 64 kbps AAC (~12 MB a minute, ~37% fewer bytes → ~37% faster on the same connection), uploaded by the phone straight from the file in one request (#363).
 - **Tests**: `src/lib/uploads/videoSize367.test.js` (bitrates, size per minute, file upload). Fails on the old bitrates. Ran 3×.
 
+### 368. Upload while shrinking, Instagram-style (owner, 2026-12-09)
+
+- **Change**: owner asked for Instagram's "upload while it's still being prepared". At pick time the page hands the phone the clip's Firebase resumable start (`nativeStreamParams`: the exact path / metadata the job will use). `MediaBridge` writes the clip as fragmented MP4 (`mpeg4AppleHLS`, 2 s pieces; index first so it still plays at once, the clip's length written into it — `mehd` + movie header) and `StreamUploader` sends each finished 2–8 MB piece while the rest is still encoding, then `upload, finalize`. The phone reports `streamed`; the job checks the path is its own and sends the message with no second upload. Any failure (start refused, a piece that can't be retried, no sound track possible) → the clip goes up the normal way once ready (#363).
+- **Tests**: `src/lib/uploads/streamWhileShrinking368.test.js` (stream params match the job's path / metadata / auth; a `streamed` clip is sent once with no second upload and the phone's file released; the Swift writes fragmented MP4, uploads per piece, falls back). Fail without the change. Ran 3× (97 tests passing).
+- **Manual**: on TestFlight, send a 1–2 minute clip and check it plays with the right length and can be scrubbed, in the client app and the coach console (desktop Chrome too).
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical

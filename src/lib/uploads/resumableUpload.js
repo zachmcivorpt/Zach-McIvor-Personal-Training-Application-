@@ -36,7 +36,7 @@ export const MIN_CHUNK = CHUNK_UNIT;
 // and "query" says how many).
 export const START_CHUNK = 8 * 1024 * 1024;
 export const MAX_CHUNK = 64 * 1024 * 1024;
-const enc = encodeURIComponent;
+export const enc = encodeURIComponent;
 
 export function uploadError(kind, message, extra = {}) {
   const err = new Error(message);
