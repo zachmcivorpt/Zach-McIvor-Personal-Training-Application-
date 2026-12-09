@@ -4449,6 +4449,12 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Fix**: `webViewWebContentProcessDidTerminate` → `rebuildWebView()` (a brand-new web view, same sign-in) on the page they were on; the last page of ours is remembered as it changes (`lastGoodURL`, KVO on `url`). During a purchase the purchase flow's own recovery is kept.
 - **Tests**: `src/lib/processEnd366.test.js` (fresh web view, purchase case, last page kept). Fails without the fix. Ran 3×.
 
+### 367. Video uploads still too slow — WhatsApp-sized clips (owner, 2026-12-09)
+
+- **Problem**: owner: "as quick as WhatsApp and Instagram, no matter the size". Upload time is the bytes; 720p at 2.5 Mbps + 96 kbps audio was ~19 MB a minute.
+- **Fix**: `MediaBridge` encodes 720p H.264 at 1.6 Mbps + 64 kbps AAC (~12 MB a minute, ~37% fewer bytes → ~37% faster on the same connection), uploaded by the phone straight from the file in one request (#363).
+- **Tests**: `src/lib/uploads/videoSize367.test.js` (bitrates, size per minute, file upload). Fails on the old bitrates. Ran 3×.
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical

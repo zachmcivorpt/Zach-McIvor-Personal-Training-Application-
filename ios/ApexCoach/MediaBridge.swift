@@ -187,8 +187,11 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate, URLSessionDat
     }
 
     static let targetLongSide: CGFloat = 1280
-    static let videoBitrate = 2_500_000
-    static let audioBitrate = 96_000
+    // #367 (owner: "as quick as WhatsApp and Instagram"): the bytes are the
+    // upload time. WhatsApp-HD-like: 720p H.264 at 1.6 Mbps + 64 kbps AAC —
+    // ~12 MB a minute (was ~19 MB at 2.5 Mbps / 96 kbps), sharp on a phone.
+    static let videoBitrate = 1_600_000
+    static let audioBitrate = 64_000
 
     private static func even(_ v: CGFloat) -> Int {
         return max(2, Int((v / 2).rounded()) * 2)
