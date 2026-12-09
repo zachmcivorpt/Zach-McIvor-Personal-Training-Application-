@@ -4443,6 +4443,12 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Fix**: `ViewController` watches the real screen every 1.5 s while the app is in front (`startWhiteWatch` / `whiteWatchTick`): a picture of the screen that is all white twice in a row, with no loading screen (`data-apex-loading`), no sheet presented and no purchase in progress, → wake WebKit + re-attach the web view; still white 1 s later → a brand-new web view on the same page (at most once per 30 s). Also logs it and any page-process end in the purchase/diagnostic trace. Whatever the cause, a white page never stays.
 - **Tests**: `src/lib/whiteWatch364.test.js` (watch started with the app; two strikes; skips loading / sheets / purchases; heal order and 30 s limit). Fails without the fix (no watch in ViewController.swift). Ran 3×.
 
+### 366. When iOS ends the page's process, a brand-new web view on the last page (2026-12-09)
+
+- **Problem**: after a video upload the page could be ended by iOS (memory). The app reloaded the SAME web view on `webView.url` — WebKit bug reports and Apple forum threads describe that staying white until the app is restarted, and `webView.url` is often nil / about:blank by then (Cordova's fix: reload the last known good URL).
+- **Fix**: `webViewWebContentProcessDidTerminate` → `rebuildWebView()` (a brand-new web view, same sign-in) on the page they were on; the last page of ours is remembered as it changes (`lastGoodURL`, KVO on `url`). During a purchase the purchase flow's own recovery is kept.
+- **Tests**: `src/lib/processEnd366.test.js` (fresh web view, purchase case, last page kept). Fails without the fix. Ran 3×.
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical

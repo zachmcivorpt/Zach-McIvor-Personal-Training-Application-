@@ -236,6 +236,14 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
     // progress → wake WebKit and re-attach the web view; still white →
     // a brand-new web view on the same page (at most once per 30 s).
     // A real APEX screen is never one flat white (every screen has text).
+    // #366: the last page of ours the web view showed, kept as the page
+    // changes (the app changes pages without a full load). When iOS ends
+    // the page's process, webView.url is often nil / about:blank by then —
+    // reloading that left a white screen (Cordova's fix: reload the last
+    // known good page, in a NEW web view).
+    private var lastGoodURL: URL?
+    private var urlWatch: NSKeyValueObservation?
+
     private var whiteWatch: Timer?
     private var whiteStrikes = 0
     private var whiteHealing = false
@@ -326,6 +334,10 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
         WatchBridge.shared.webView = wv
         WatchBridge.shared.webViewReplaced()
         MediaBridge.shared.webView = wv
+        urlWatch = wv.observe(\.url, options: [.new]) { [weak self] view, _ in
+            guard let url = view.url, url.host == self?.siteURL.host else { return }
+            self?.lastGoodURL = url
+        }
         return wv
     }
 
@@ -819,7 +831,7 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
         // Reopen the page they were on, not the front page (#161): the front
         // page sends someone signed in only to Train Solo to the chooser.
         // After Manage Subscriptions: Train Solo Home (#166).
-        let resume = freshPageURL ?? currentSitePage(old)
+        let resume = freshPageURL ?? currentSitePage(old) ?? lastGoodURL
         let config = old.configuration
         old.stopLoading()
         old.navigationDelegate = nil
@@ -1310,12 +1322,21 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
         navigationsSinceSheet += 1
     }
 
+    // #366: iOS ended the page's process (memory). Reloading the SAME web
+    // view could stay white until the app was force-quit (WebKit bug
+    // reports; Apple forums). Always a brand-new web view on the last page
+    // they were on — what force-quitting did, without quitting. During a
+    // purchase the purchase flow's own recovery handles it.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        PurchaseTrace.log("page process ended by iOS: reloading the same page")
-        view.bringSubviewToFront(spinner)
-        spinner.startAnimating()
-        // Back on the page they were on, not the front page (#161).
-        loadSite(currentSitePage(webView))
+        PurchaseTrace.log("page process ended by iOS: fresh web view on \(lastGoodURL?.path ?? "/") (#366)")
+        guard webView === self.webView else { return }
+        if purchaseCover != nil || purchaseSheetOpen {
+            view.bringSubviewToFront(spinner)
+            spinner.startAnimating()
+            loadSite(currentSitePage(webView) ?? lastGoodURL)
+            return
+        }
+        rebuildWebView()
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
