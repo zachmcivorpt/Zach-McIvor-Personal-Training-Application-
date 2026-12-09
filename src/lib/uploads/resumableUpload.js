@@ -107,7 +107,7 @@ export function xhrRequest({ method = "POST", url, headers = {}, body = null, on
   });
 }
 
-function baseHeaders(token, appId) {
+export function baseHeaders(token, appId) {
   return {
     ...(token ? { Authorization: `Firebase ${token}` } : {}),
     "X-Firebase-Storage-Version": `webjs/${SDK_VERSION}`,
@@ -115,7 +115,7 @@ function baseHeaders(token, appId) {
   };
 }
 
-function failFromResponse(res, what) {
+export function failFromResponse(res, what) {
   const kind = classifyStatus(res.status);
   return uploadError(kind, `${what} failed (${res.status}).`, { status: res.status, serverResponse: res.text });
 }
@@ -183,7 +183,7 @@ export async function cancelSession({ uploadUrl, token, appId, XHR }) {
   }
 }
 
-function parseJson(text) {
+export function parseJson(text) {
   try {
     return text ? JSON.parse(text) : null;
   } catch {

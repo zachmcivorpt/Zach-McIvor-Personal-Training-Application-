@@ -170,12 +170,15 @@ export async function prepareMessageAttachment(kind, clientId, file, { onProgres
     // #352: an iPhone / iPad clip is sent as iOS prepared it (already
     // compressed by the photo library) — no second re-encode in the page.
     // Only one still over the upload limit is shrunk, as before.
-    const sendAsPrepared = iosPreparesVideos() && file.size <= MAX_VIDEO_BYTES;
+    // #363: a clip the iPhone app prepared and keeps (`nativeRef`) is sent
+    // as it is — already 720p with the index at the front; its bytes never
+    // come into the page.
+    const sendAsPrepared = file?.nativeRef || (iosPreparesVideos() && file.size <= MAX_VIDEO_BYTES);
     let upload = sendAsPrepared ? file : await maybeCompressVideo(file, onProgress);
     const compressed = upload !== file;
     // Not re-encoded: put the index at the front so it plays straight away
     // instead of after a full download (#129).
-    if (!compressed) upload = await ensureFastStart(upload);
+    if (!compressed && !upload.nativeRef) upload = await ensureFastStart(upload);
     if (upload.size > MAX_VIDEO_BYTES) {
       throw new Error(`That video is ${(upload.size / 1024 / 1024).toFixed(0)}MB — please keep it under ${MAX_VIDEO_BYTES / 1024 / 1024}MB.`);
     }
