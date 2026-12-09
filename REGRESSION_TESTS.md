@@ -4423,6 +4423,13 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Then the app built (first time since 2026-11-19) but the upload to App Store Connect failed**: version 1.0.5's builds were uploaded on 2026-11-19, and Apple refuses new builds for a version that has been submitted / approved. iPhone and Watch apps raised to 1.0.6 (`watchBuild261.test.js` checks they match).
 - **Tests**: iOS compile check passed (Xcode 26.6, BUILD SUCCEEDED). The Codemagic result is read from its check after merge.
 
+### 362. Upload bubble looked cheap; 1.0.6 felt glitchy; a 145 MB clip went out almost whole (owner, 2026-12-09)
+
+- **Problems**: the upload bubble was a grey box with the file name ("video-nv37ef…mp4"), MB counts, speed and buttons; the app felt glitchy in 1.0.6; a picked clip uploaded at 145 MB.
+- **Causes**: (1) design. (2) #353's `dismiss` override woke WebKit — three 1 pt height nudges plus a repaint — on EVERY dismiss call, and WebKit calls dismiss on the view controller with nothing presented (fields, menus); #358's watch also woke it a second time per sheet. (3) `AVAssetExportPreset960x540` is a preset with no bitrate cap.
+- **Fixes**: (1) `UploadBubble` (UploadQueue.jsx): the clip's first frame / the photo at its own shape, a white progress ring over it (spinning while preparing; × cancels — asks first; ▶ resumes; ↻ retries), one quiet line under it (`bubbleStatus`: "Preparing video · 46%", "42% · 11s left", "Paused · 35%", "Waiting for connection"), a small Pause link; voice notes / files are a blue pill with a thin bar. No file names. (2) `dismiss` wakes only if a sheet was presented (`hadSheet`), and one wake per close (`lastSheetWake`, 2 s). (3) MediaBridge `transcode`: AVAssetReader → AVAssetWriter, 720p long side, H.264 2.5 Mbps, AAC stereo 96 kbps, index at the front; the preset, then the original, only if that fails or isn't smaller.
+- **Tests**: `pickerWake353.test.js` (+#362 case — fails without the `hadSheet` guard); `videoUploadUi354.test.jsx` (pause / resume / confirmed cancel on the new bubble); `nativeMedia360.test.js`; GitHub "iOS compile check" builds the Swift. Screens: `docs/screens/upload-bubbles-light.png`, `-dark.png`. Size and the glitch fix need the next TestFlight build on a phone.
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical
