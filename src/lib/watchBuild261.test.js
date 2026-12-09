@@ -10,9 +10,9 @@ describe("Apple Watch build (#261)", () => {
   it("Codemagic builds the Watch app in", () => {
     expect(read("codemagic.yaml")).toMatch(/APEX_WATCH: "true"/);
   });
-  it("iPhone and Watch apps are both 1.0.5", () => {
+  it("iPhone and Watch apps share one version (1.0.6, #361)", () => {
     const all = [...versions(read("ios/project.yml")), ...versions(read("ios/project-watch.yml"))];
     expect(all.length).toBe(4);
-    expect(new Set(all)).toEqual(new Set(["1.0.5"]));
+    expect(new Set(all)).toEqual(new Set(["1.0.6"]));
   });
 });
