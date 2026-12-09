@@ -1039,6 +1039,17 @@ any Train Solo work from now on:
   (`useTextEntryFocused`, `src/lib/textEntryFocus.js`); screens that
   reserve space for the bar (Messages) drop it while typing too.
 
+## Never a blank screen, never a chat glitch (owner, 2026-12-09 — standing rule)
+
+The owner's bar: open the chat smoothly, send a video quickly, no blank screen anywhere — a simple process. Every change that touches the iPhone app shell, the page, chat or uploads must keep ALL of these true:
+
+- **A blank page always heals by itself.** Any screen that is one flat colour (white OR black — dark mode's blank is black, #370) twice in a row, with no `data-apex-loading`, sheet or purchase up, is woken, re-attached and, if still blank, replaced by a fresh web view on the same page (#364, #370). Never add a condition that leaves a blank page in place (#369 kept it blank for a whole upload).
+- **Replacing the page never loses anything.** Every unfinished upload, including a clip the phone is still shrinking, is kept on the phone and picked up by a fresh page (#365, #370 `resync`). A new upload path must survive a page replace before it ships.
+- **The page never holds a whole video** (#363) and nothing heavy loads mid-action (#350).
+- **Every sheet over the page wakes WebKit when it closes** (#353, #358, #362), including any new native picker.
+- **A chat opens on its newest message with nothing moving** (#371): media in fixed boxes (`ChatImage` / `ChatVideo`), pinned before the first paint, no element that sizes itself after loading. A new kind of chat attachment gets a fixed box too.
+- **Proof before shipping**: run the full suite (owner: 5 times for chat / upload / blank-screen work), open the chat in an emulated iPhone and record every frame for 3 s — the list's height and its distance from the bottom must never change (#371) — and never call a native fix shipped before Codemagic's check is green (#361).
+
 ## Chat videos (#129)
 
 - **One upload manager for every chat attachment** (#354, owner: "better than Trainerize"): coach and client chat videos, photos, PDFs, voice notes and form-check videos all go through `chatUploads` (`src/lib/uploads/chatUploads.js` → `uploadManager.js`); never await an upload in a screen's own state again. Life of a job: preparing (`prepareMessageAttachment` in storage.js — the same checks, compression / fast start, paths and metadata as before) → saved on the phone (`uploadStore.js`, IndexedDB: the file + the job) → queued → uploading (2 at a time) → sending (the message is written with a FIXED id + date, `up_<jobId>`, through `sendMessage`'s `extra.id`/`extra.date`, so a repeat rewrites the same message — never a duplicate) → done (removed from the phone). Offline = "waiting" until `online`; drops / 5xx / stalls retry with back-off from what the server has; only refusals that can't succeed (rules, quota, too big) or 8 failures with no progress end in "failed", which keeps the file for Retry. Nothing leaves the list except by being sent or the person cancelling. Restored at sign-in (`AppContext` attaches it, lazily, after sign-in — never on the launch path), only for that account.
