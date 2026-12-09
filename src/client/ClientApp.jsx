@@ -8573,7 +8573,7 @@ export function MessagesSheet({ open, onClose, user, thread, onSend, coachName }
                 // On the blue bubble, mine + dark={false} gives white labels.
                 <VoiceNotePlayer attachment={m.attachment} mine={mine} dark={mine ? false : dark} />
               ) : m.attachment && m.attachment.type === "video" ? (
-                <ChatVideo url={m.attachment.url} aspect={m.attachment.aspect} className={`${isMediaOnly(m) ? "block rounded-[16px] w-[240px]" : "mt-2 rounded-xl w-[220px]"} max-w-full overflow-hidden bg-black`} />
+                <ChatVideo url={m.attachment.url} aspect={m.attachment.aspect} poster={m.attachment.poster} className={`${isMediaOnly(m) ? "block rounded-[16px] w-[240px]" : "mt-2 rounded-xl w-[220px]"} max-w-full overflow-hidden bg-black`} />
               ) : m.attachment && m.attachment.type === "image" ? (
                 <a href={m.attachment.url} target="_blank" rel="noopener noreferrer" className={isMediaOnly(m) ? "block" : "block mt-2"}>
                   <ChatImage url={m.attachment.url} aspect={m.attachment.aspect} alt={m.attachment.name || "Photo"} className={`max-w-full ${isMediaOnly(m) ? "w-[240px] rounded-[16px]" : "w-[220px] rounded-xl"}`} />

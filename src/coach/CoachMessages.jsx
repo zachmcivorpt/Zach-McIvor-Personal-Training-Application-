@@ -24,8 +24,8 @@ function AttachmentPill({ attachment, tone = "theirs", flush = false }) {
   if (attachment.type === "video") {
     // preload="metadata" + #t: shows the first frame without downloading
     // the clip until play is tapped (#129).
-    // Loaded only while on screen (#356, ChatVideo).
-    return <ChatVideo url={attachment.url} aspect={attachment.aspect} className={`${flush ? "block rounded-[16px] w-[240px]" : "mt-2 rounded-lg w-[220px]"} max-w-full overflow-hidden bg-black`} />;
+    // A picture + play button; a player only after a tap (#372, ChatVideo).
+    return <ChatVideo url={attachment.url} aspect={attachment.aspect} poster={attachment.poster} className={`${flush ? "block rounded-[16px] w-[240px]" : "mt-2 rounded-lg w-[220px]"} max-w-full overflow-hidden bg-black`} />;
   }
   if (attachment.type === "image") {
     return (

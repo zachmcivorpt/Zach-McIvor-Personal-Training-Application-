@@ -265,7 +265,7 @@ export function createUploadManager(deps) {
       const cur = jobs.get(id);
       // #371: the photo / clip's shape (from its own preview) goes on the
       // message, so every chat sizes it right from the first frame.
-      const attachment = { url: result.url, name: cur.name, type: cur.type, ...(cur.aspect ? { aspect: cur.aspect } : {}), ...(cur.attachmentExtra || {}) };
+      const attachment = { url: result.url, name: cur.name, type: cur.type, ...(cur.aspect ? { aspect: cur.aspect } : {}), ...(cur.kind === "video" && typeof cur.poster === "string" && cur.poster.startsWith("data:image/") && cur.poster.length < 80000 ? { poster: cur.poster } : {}), ...(cur.attachmentExtra || {}) };
       const next = set(id, { status: "sending", attachment, bytesSent: jobs.get(id).size, speed: null, eta: 0, fails: 0, messageDate: now() });
       await persist(next);
       deliver(id);
