@@ -22,7 +22,7 @@ vi.mock("../lib/AppContext", () => ({
   }),
 }));
 vi.mock("../lib/uploads/chatUploads", async () => {
-  const { createUploadManager, useUploadJobs } = await import("../lib/uploads/uploadManager");
+  const { createUploadManager, useUploadJobs, useUploadSelect } = await import("../lib/uploads/uploadManager");
   const { memoryUploadStore } = await import("../lib/uploads/uploadStore");
   const { uploadError } = await import("../lib/uploads/resumableUpload");
   const { useMemo } = await import("react");
@@ -43,6 +43,7 @@ vi.mock("../lib/uploads/chatUploads", async () => {
       const all = useUploadJobs(chatUploads);
       return useMemo(() => all.filter((j) => j.clientId === clientId && j.from === from && j.status !== "done"), [all, clientId, from]);
     },
+    useThreadUploadCount: (clientId, from) => useUploadSelect(chatUploads, (all) => all.filter((j) => j.clientId === clientId && j.from === from && j.status !== "done").length),
   };
 });
 
@@ -66,7 +67,8 @@ describe("coach chat uploads (#354)", () => {
     await settle();
     const bubbles = screen.getAllByTestId("upload-bubble");
     expect(bubbles).toHaveLength(2);
-    expect(bubbles.map((el) => el.dataset.status)).toEqual(["uploading", "uploading"]);
+    expect(bubbles.map((el) => el.dataset.status)).toEqual(["uploading", "queued"]);
+    expect(screen.getAllByTestId("upload-status")[1].textContent).toMatch(/^Next in line/);
     // composer stays usable while uploading (attach more any time)
     expect(screen.getByLabelText("Add an attachment").disabled).toBe(false);
 

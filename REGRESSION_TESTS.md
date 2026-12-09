@@ -4364,6 +4364,19 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Limits**: a web view can't upload while iOS has the app suspended (no background URLSession from the page); the upload continues from where it stopped when the app is opened again. storage.rules now deploy from CI on main (`deploy-storage-rules.yml`), after `src/lib/storageRules354.rules.test.js` (chat files: own client reads, another client / Train Solo member / signed out can't read or list; no writing into another client's folder) passes in the emulators — passed here with `storageRules219`.
 - **Needs**: a real iPhone check — send 3 videos at once, switch apps mid-upload, turn on Aeroplane Mode mid-upload then off, force-quit mid-upload and reopen (it should carry on and send once).
 
+### 355. Video uploads: white page after picking several videos, and "barely moving" uploads (owner, 2026-12-08)
+
+- **Problem** (owner's iPhone): three videos picked together sat at "0% · 1 KB of 17 MB" / "Waiting to upload…", then the page went white; uploads crawled. Causes found:
+  1. Three files were prepared (fast start) and written to the phone's storage (IndexedDB, the whole clip) at the same time, and each upload WAITED for its clip's phone write before sending a byte.
+  2. Two videos uploaded together (each at half speed) on top of that work.
+  3. Every upload bubble ran a live `<video>` of its clip (three decoders on a 17 MB clip each) — heavy on the iPhone web view while the upload ran.
+  4. Every progress event re-rendered the whole chat (every message and video player) and the whole workout screen (form-check status read every job), many times a second.
+  5. 2 MB chunks: a 30 MB clip was 15 round trips, each a pause in the upload.
+  6. "0% · 1 KB of 17 MB" shown before the first byte (a 0-byte figure rounded up to 1 KB).
+- **Fix**: files are prepared one at a time and the upload starts the moment its file is ready — the phone copy is written in the background, one at a time (a copy that lands after the file was already sent or cancelled is removed again, so nothing is re-sent at next sign-in). ONE video uploads at a time at full speed (a photo / voice note can go alongside); the next starts as soon as one is sent ("Next in line — starts when the one above is done"). No live `<video>` in upload bubbles (a film icon; photos keep their thumbnail). The chat screens subscribe only to the NUMBER of uploads (`useThreadUploadCount`); the bubbles subscribe themselves (`ThreadUploadQueue`); the workout screen reads a form-check-only key (`useUploadSelect`), so a chat upload never re-renders it; progress is emitted at most every 300 ms. Chunks start at 8 MB and grow to 64 MB on a good connection (halve on a slow / failed one), so most clips go in 1–3 requests. "Starting upload…" until the first byte. iPhone clips are still sent as iOS prepared them (no in-page re-encode, #352); Android / desktop keep the WebCodecs compression.
+- **Tests**: `uploadManager354.test.js` — "ONE video at a time …" (fails on the old manager: two uploading together) and "the upload starts without waiting for the phone copy" (fails on the old manager: stays queued until the write lands); `resumableUpload354.test.js` (chunk sizes); `videoUploadUi354.test.jsx` (second video "Next in line"); `coachedFormCheckAndRest.test.jsx`.
+- **Still needs the iPhone**: pick 3 videos on 4G — the first moves within a second, no white page.
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical

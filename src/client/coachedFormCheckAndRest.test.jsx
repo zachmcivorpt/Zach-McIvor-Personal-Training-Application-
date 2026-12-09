@@ -42,7 +42,7 @@ vi.mock("../lib/uploads/chatUploads", async () => {
     createObjectURL: () => null,
   });
   chatUploads.attach({ uid: "client-a", send: (...args) => sent.calls.push(args) });
-  return { chatUploads, useAllUploads: () => useUploadJobs(chatUploads), useThreadUploads: () => [] };
+  return { chatUploads, useAllUploads: () => useUploadJobs(chatUploads), useThreadUploads: () => [], useThreadUploadCount: () => 0 };
 });
 
 afterEach(() => {

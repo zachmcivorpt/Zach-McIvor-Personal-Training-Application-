@@ -2,8 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { useApp } from "../lib/AppContext";
 import { FullScreenOverlay, Avatar } from "../components/ui";
 import { Search, ChevronLeft, MessageCircle, FileText, X, Reply } from "lucide-react";
-import { chatUploads, useThreadUploads } from "../lib/uploads/chatUploads";
-import UploadQueue from "../components/UploadQueue";
+import { chatUploads, useThreadUploadCount } from "../lib/uploads/chatUploads";
+import { ThreadUploadQueue } from "../components/UploadQueue";
 import { useVoiceRecorder, voiceNotesSupported } from "../lib/voiceNote";
 import { VoiceRecordingBar, VoiceNotePlayer } from "../components/VoiceNote";
 import { formCheckLabel } from "../lib/formCheck";
@@ -64,7 +64,7 @@ export function ThreadMessages({ client, aboveTabBar = false }) {
   const typing = useTextEntryFocused();
   const [input, setInput] = useState("");
   const [uploadError, setUploadError] = useState("");
-  const uploads = useThreadUploads(client.id, "coach");
+  const uploadCount = useThreadUploadCount(client.id, "coach");
   // Replying to a client's form-check video — the reply is linked to that
   // exercise so the client sees it next to it in their next workout.
   const [replyTo, setReplyTo] = useState(null); // { messageId, exerciseId, exerciseName }
@@ -79,7 +79,7 @@ export function ThreadMessages({ client, aboveTabBar = false }) {
   const thread = db.messages[client.id] || [];
 
   // #321: newest message stays in view after a send / keyboard change.
-  const stickToBottom = useStickToBottom(listRef, [thread.length, uploads.length]);
+  const stickToBottom = useStickToBottom(listRef, [thread.length, uploadCount]);
 
   // Opening this thread is itself "the coach has seen it" — the
   // roster/nav "awaiting reply" badge (CoachClients.jsx, CoachShell.jsx)
@@ -186,7 +186,7 @@ export function ThreadMessages({ client, aboveTabBar = false }) {
             </ChatBubble>
           );
         })}
-        <UploadQueue manager={chatUploads} jobs={uploads} dark />
+        <ThreadUploadQueue manager={chatUploads} clientId={client.id} from="coach" dark />
         <div ref={endRef} />
       </div>
 

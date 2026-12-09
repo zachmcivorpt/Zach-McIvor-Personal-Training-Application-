@@ -69,6 +69,7 @@ export function createUploadManager(deps) {
     upload, // ({ job, blob, session, onSession, onProgress, signal, getToken }) → { url }
     cancelRemote = async () => {},
     onQuota = () => {},
+    prepareDelayMs = 0, // #355: no wait — the upload starts the moment a file is ready
     quotaMessage = "Uploads aren't working right now.",
     now = () => Date.now(),
     setTimer = (fn, ms) => setTimeout(fn, ms),
@@ -102,35 +103,73 @@ export function createUploadManager(deps) {
     if (!run.has(id)) run.set(id, { samples: [], lastProgressAt: now(), lastSavedAt: 0 });
     return run.get(id);
   }
-  function set(id, patch) {
+  function set(id, patch, { quiet = false } = {}) {
     const prev = jobs.get(id);
     if (!prev) return null;
     const next = { ...prev, ...patch };
     jobs.set(id, next);
-    emit();
+    if (!quiet) emit();
     return next;
+  }
+  // #355: progress redraws the screen at most ~3 times a second (the upload
+  // fires progress every few ms; redrawing on each kept the phone busy).
+  let lastProgressEmit = 0;
+  function progressEmit(t) {
+    if (t - lastProgressEmit < 300) return false;
+    lastProgressEmit = t;
+    return true;
   }
   function record(job) {
     // What goes on the phone (no runtime fields; the blob is written once).
     const { previewUrl, speed, eta, ...rest } = job;
     return rest;
   }
+  // #355: the file itself is written to the phone one at a time (three
+  // videos picked together were three big writes at once).
+  let blobWrites = Promise.resolve();
   function persist(job, blob) {
     if (!job || job.ephemeral) return Promise.resolve();
-    return Promise.resolve(store.put(blob ? { ...record(job), blob } : record(job))).catch(() => {});
+    if (!blob) return Promise.resolve(store.put(record(job))).catch(() => {});
+    // Written from the job as it is THEN: a job already sent or cancelled
+    // is never put back on the phone (it would be re-sent at next sign-in).
+    blobWrites = blobWrites.then(() => {
+      const cur = jobs.get(job.id);
+      if (!cur || cur.ephemeral || cur.status === "done" || cur.status === "canceled") return null;
+      return Promise.resolve(store.put({ ...record(cur), blob }))
+        .catch(() => {})
+        .then(() => {
+          // Sent or cancelled while the write ran: take it back off.
+          const after = jobs.get(job.id);
+          if (!after || after.status === "done" || after.status === "canceled") return Promise.resolve(store.remove(job.id)).catch(() => {});
+          return null;
+        });
+    });
+    return blobWrites;
   }
 
   function activeCount() {
     let n = 0;
-    for (const j of jobs.values()) if (j.status === "uploading" || j.status === "preparing") n++;
+    for (const j of jobs.values()) if (j.status === "uploading") n++;
     return n;
   }
 
+  // #355: files are prepared one at a time (fast start / compression of
+  // three videos at once held three clips' work in memory together).
+  let prepChain = Promise.resolve();
+
+  // #355: one VIDEO at a time (a photo / voice note can go alongside):
+  // two big clips at once halved each one's speed and doubled the memory.
+  function videoUploading() {
+    for (const j of jobs.values()) if (j.status === "uploading" && j.kind === "video") return true;
+    return false;
+  }
   function pump() {
     if (!uid) return;
     for (const j of snapshot) {
       if (activeCount() >= MAX_CONCURRENT) break;
-      if (j.status === "queued") start(j.id);
+      if (j.status !== "queued") continue;
+      if (j.kind === "video" && videoUploading()) continue;
+      start(j.id);
     }
   }
 
@@ -158,7 +197,9 @@ export function createUploadManager(deps) {
         attachmentExtra: { ...(prepared.attachmentExtra || {}), ...(job.attachmentExtra || {}) },
         ephemeral: prepared.blob.size > PERSIST_MAX_BYTES,
       });
-      await persist(next, prepared.blob);
+      // #355: the upload never waits for the phone copy — it's saved
+      // alongside (pump runs in finally, straight away).
+      persist(next, prepared.blob);
     } catch (err) {
       if (!jobs.has(id)) return;
       // A file that can't be sent (wrong type, too big): nothing to retry.
@@ -204,7 +245,7 @@ export function createUploadManager(deps) {
           r.samples.push({ t, b: sent });
           if (r.samples.length > 40) r.samples.shift();
           const { speed, eta } = rateAndEta(r.samples, sent, total, t);
-          const next = set(id, { bytesSent: sent, confirmed, size: total, speed, eta });
+          const next = set(id, { bytesSent: sent, confirmed, size: total, speed, eta }, { quiet: !progressEmit(t) });
           if (t - r.lastSavedAt > PROGRESS_SAVE_MS) {
             r.lastSavedAt = t;
             persist(next);
@@ -422,7 +463,11 @@ export function createUploadManager(deps) {
       });
       rt(id).blob = file; // the preview shows straight away
       emit();
-      prepareJob(id, file, { durationSec });
+      const settle = () => (prepareDelayMs > 0 ? new Promise((r) => setTimer(r, prepareDelayMs)) : null);
+      prepChain = prepChain
+        .then(settle)
+        .then(() => (jobs.has(id) ? prepareJob(id, file, { durationSec }) : null))
+        .catch(() => {});
       return id;
     },
 
@@ -488,6 +533,15 @@ export function createUploadManager(deps) {
 // React: the whole list (stable between changes), or a filtered view.
 export function useUploadJobs(manager) {
   return useSyncExternalStore(manager.subscribe, manager.getSnapshot, manager.getSnapshot);
+}
+
+// #355: subscribe to ONE value worked out from the jobs (a count, a key
+// string). The screen re-renders only when that value changes, never on
+// every progress tick of an upload it doesn't show. `select` must return a
+// string / number / boolean.
+export function useUploadSelect(manager, select) {
+  const get = () => select(manager.getSnapshot());
+  return useSyncExternalStore(manager.subscribe, get, get);
 }
 
 export function isActiveUpload(job) {

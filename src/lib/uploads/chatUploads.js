@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { storage, auth } from "../firebase";
 import { prepareMessageAttachment, reportStorageRefused, STORAGE_REFUSED_MESSAGE } from "../storage";
-import { createUploadManager, useUploadJobs } from "./uploadManager";
+import { createUploadManager, useUploadJobs, useUploadSelect } from "./uploadManager";
 import { runResumableUpload, cancelSession, downloadUrlFor, uploadError } from "./resumableUpload";
 import { idbUploadStore } from "./uploadStore";
 
@@ -102,7 +102,17 @@ if (typeof window !== "undefined") {
 // real message has replaced them).
 export function useThreadUploads(clientId, from) {
   const all = useUploadJobs(chatUploads);
-  return useMemo(() => all.filter((j) => j.clientId === clientId && j.from === from && j.status !== "done"), [all, clientId, from]);
+  return useMemo(() => all.filter((j) => isThreadUpload(j, clientId, from)), [all, clientId, from]);
+}
+
+// #355: how many uploads the thread shows — a number, so the chat screen
+// re-renders when one is added / finishes, not on every progress tick (the
+// bubbles subscribe themselves, ThreadUploadQueue).
+export function isThreadUpload(j, clientId, from) {
+  return j.clientId === clientId && j.from === from && j.status !== "done";
+}
+export function useThreadUploadCount(clientId, from) {
+  return useUploadSelect(chatUploads, (all) => all.reduce((n, j) => n + (isThreadUpload(j, clientId, from) ? 1 : 0), 0));
 }
 
 // Every job (form-check status reads the latest one per exercise).

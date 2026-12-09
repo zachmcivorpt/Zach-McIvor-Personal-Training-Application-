@@ -30,8 +30,12 @@ export const STORAGE_HOST = "https://firebasestorage.googleapis.com/v0";
 // Every chunk but the last must be a multiple of this (the protocol's rule).
 export const CHUNK_UNIT = 256 * 1024;
 export const MIN_CHUNK = CHUNK_UNIT;
-export const START_CHUNK = 2 * 1024 * 1024; // 2MB: a lost chunk on a bad connection costs little
-export const MAX_CHUNK = 16 * 1024 * 1024;
+// #355: big chunks — every chunk is a round trip that stalls the upload
+// for a moment, so a 30MB clip goes in 1–3 requests, not 15. A dropped
+// chunk still loses nothing the server kept (it keeps whole 256KB units
+// and "query" says how many).
+export const START_CHUNK = 8 * 1024 * 1024;
+export const MAX_CHUNK = 64 * 1024 * 1024;
 const enc = encodeURIComponent;
 
 export function uploadError(kind, message, extra = {}) {
@@ -192,8 +196,8 @@ function parseJson(text) {
 export function nextChunkSize(current, { ok, ms }) {
   let next = current;
   if (!ok) next = Math.floor(current / 2);
-  else if (ms < 4000) next = current * 2;
-  else if (ms > 15000) next = Math.floor(current / 2);
+  else if (ms < 10000) next = current * 2;
+  else if (ms > 40000) next = Math.floor(current / 2);
   next = Math.max(MIN_CHUNK, Math.min(MAX_CHUNK, next));
   return Math.floor(next / CHUNK_UNIT) * CHUNK_UNIT;
 }
