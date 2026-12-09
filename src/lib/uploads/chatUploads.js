@@ -135,6 +135,19 @@ if (typeof window !== "undefined") {
     const job = chatUploads.get(jobId);
     return job ? nativeStreamParams(job, nativeId) : null;
   });
+  // #369: tell the iPhone app while any upload is unfinished, so its
+  // white-page checks never replace the page under it (that lost the video).
+  let lastActive = -1;
+  chatUploads.subscribe(() => {
+    const active = (chatUploads.getSnapshot() || []).filter((j) => !["done", "canceled", "failed"].includes(j.status)).length;
+    if (active === lastActive) return;
+    lastActive = active;
+    try {
+      window.webkit?.messageHandlers?.apexMedia?.postMessage({ action: "pageUploads", active });
+    } catch {
+      /* older app build */
+    }
+  });
   window.addEventListener("online", () => chatUploads.onOnline());
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) chatUploads.onVisible();

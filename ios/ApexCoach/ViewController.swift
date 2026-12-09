@@ -298,9 +298,26 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
             if still && !recently && self.purchaseCover == nil && !self.purchaseSheetOpen {
                 self.lastWhiteRebuild = Date()
                 PurchaseTrace.log("still white: fresh web view on the same page (#364)")
-                self.rebuildWebView()
+                self.replacePageUnlessUploading()
             }
             self.whiteHealing = false
+        }
+    }
+
+    // #369: a page with a chat video being prepared / uploaded / sent is never
+    // replaced by these checks (it lost the video: it vanished from the
+    // thread). The page's JavaScript still answering means it's alive: wake
+    // WebKit and leave it. A page that doesn't answer at all is dead: replaced.
+    private func replacePageUnlessUploading() {
+        guard MediaBridge.shared.busy else { return rebuildWebView() }
+        webView.evaluateJavaScript("1") { [weak self] value, error in
+            guard let self = self else { return }
+            if error == nil, value != nil {
+                PurchaseTrace.log("page kept: a chat video is uploading (#369)")
+                self.wakeWebKit()
+            } else {
+                self.rebuildWebView()
+            }
         }
     }
 
@@ -649,7 +666,7 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
             self.reattachWebView()
             self.pageDrawsFrame { [weak self] drawn in
                 guard let self = self, !drawn else { return }
-                self.rebuildWebView()
+                self.replacePageUnlessUploading()
             }
         }
     }
@@ -672,7 +689,7 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
                         guard let self = self else { return }
                         self.pageLooksBlank { [weak self] stillBlank in
                             guard let self = self, stillBlank else { return }
-                            self.rebuildWebView()
+                            self.replacePageUnlessUploading()
                         }
                     }
                 }

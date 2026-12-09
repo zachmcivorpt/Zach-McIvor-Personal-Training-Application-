@@ -29,7 +29,7 @@ describe("upload while shrinking (#368)", () => {
     await chatUploads.attach({ uid: "client-a", send: (...a) => sent.push(a) });
 
     expect(pickVideosNatively({ manager: chatUploads, clientId: "client-a", from: "client" })).toBe(true);
-    window.__apexNativeMedia.event({ type: "picked", requestId: posts[0].requestId, ids: ["nvabc"] });
+    window.__apexNativeMedia.event({ type: "picked", requestId: posts.find((p) => p.action === "pickVideos").requestId, ids: ["nvabc"] });
     await flush();
     const stream = posts.find((p) => p.action === "stream");
     expect(stream).toBeTruthy();

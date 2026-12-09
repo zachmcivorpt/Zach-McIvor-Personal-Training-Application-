@@ -49,6 +49,18 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate, URLSessionDat
     // every finished piece goes up while the rest is still being encoded.
     private var streamParams = [String: [String: Any]]()
     private var streamers = [String: StreamUploader]()
+    private var preparing = 0
+    private var pageUploads = 0
+
+    // #369: a chat video is being prepared, uploaded or waiting to be sent.
+    // While it is, the app never replaces the page (a new web view throws the
+    // page's upload away — the video vanished from the thread): it only wakes
+    // WebKit.
+    var busy: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return preparing > 0 || pageUploads > 0 || !uploads.isEmpty || !streamers.isEmpty || !readyFiles.isEmpty
+    }
     private var uploads = [Int: UploadState]()        // task id → upload
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.default
@@ -79,6 +91,10 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate, URLSessionDat
             stopUpload(uploadId: uploadId)
         } else if action == "release", let id = body["id"] as? String {
             release(id)
+        } else if action == "pageUploads" {
+            lock.lock()
+            pageUploads = max(0, (body["active"] as? NSNumber)?.intValue ?? 0)
+            lock.unlock()
         } else if action == "stream", let id = body["id"] as? String {
             lock.lock()
             streamParams[id] = body
@@ -124,6 +140,9 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate, URLSessionDat
         let ids: [String] = providers.map { _ in
             "nv" + String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(12)).lowercased()
         }
+        lock.lock()
+        preparing += ids.count
+        lock.unlock()
         // The bubbles go up straight away, before anything is read.
         send(["type": "picked", "requestId": requestId, "ids": ids])
         process(Array(zip(ids, providers)), at: 0)
@@ -135,7 +154,11 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate, URLSessionDat
         let id = items[index].0
         let provider = items[index].1
         let next: () -> Void = { [weak self] in
-            DispatchQueue.main.async { self?.process(items, at: index + 1) }
+            guard let self = self else { return }
+            self.lock.lock()
+            self.preparing = max(0, self.preparing - 1)
+            self.lock.unlock()
+            DispatchQueue.main.async { self.process(items, at: index + 1) }
         }
         if isCancelled(id) {
             next()

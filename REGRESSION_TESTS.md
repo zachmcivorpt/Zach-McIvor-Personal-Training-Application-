@@ -4461,6 +4461,12 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Tests**: `src/lib/uploads/streamWhileShrinking368.test.js` (stream params match the job's path / metadata / auth; a `streamed` clip is sent once with no second upload and the phone's file released; the Swift writes fragmented MP4, uploads per piece, falls back). Fail without the change. Ran 3× (97 tests passing).
 - **Manual**: on TestFlight, send a 1–2 minute clip and check it plays with the right length and can be scrubbed, in the client app and the coach console (desktop Chrome too).
 
+### 369. Videos vanished while uploading — the app replaced the page under the upload (owner, 2026-12-09)
+
+- **Problem**: the owner: "the video is now disappearing when uploading … it worked fine before today". A full simulation of the web upload path (pick → ready → upload → message) sends correctly, so the video was lost by the page being REPLACED: the iPhone app's white-page checks (`checkPageAlive` on every return to the app, `checkPageVisible`, and #364's white-screen watch) build a brand-new web view when the page doesn't draw a frame in time or looks flat — which a page busy preparing / uploading a video can do. A new web view throws away the page's upload (the bubble vanished; before #365 it was lost for good).
+- **Fix**: every one of those checks now goes through `replacePageUnlessUploading()`: while a chat video is being prepared, uploaded or waiting to be sent (`MediaBridge.busy`: clips preparing, native uploads, streams, unsent files, and the page's own unfinished uploads reported by `chatUploads` as `pageUploads`), a page whose JavaScript still answers is only woken (`wakeWebKit`), never replaced; a page that doesn't answer at all (dead) is still replaced. Purchase recovery is unchanged.
+- **Tests**: `src/lib/uploads/pageKept369.test.js` (no direct rebuild left in the white-page checks; the busy guard and what it counts; the page reports its unfinished uploads). Fail without the fix. Ran 3× (112 tests passing).
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical
