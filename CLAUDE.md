@@ -1043,6 +1043,7 @@ any Train Solo work from now on:
 
 The owner's bar: open the chat smoothly, send a video quickly, no blank screen anywhere — a simple process. Every change that touches the iPhone app shell, the page, chat or uploads must keep ALL of these true:
 
+- **Never a `transform` / `filter` / `perspective` / `will-change: transform` / `contain: paint` on `<html>` or `<body>`** (#373, the ROOT CAUSE of the second-video blank screen; #351 before it): it makes them the frame for every `position: fixed` screen and the full-screen chat is pushed off the screen. `wakeWebKit` only clears one; `setupRootTransformGuard` (main.jsx) removes any within 60 ms. Keep `rootTransform373.test.js` passing.
 - **A blank page always heals by itself.** Any screen that is one flat colour (white OR black — dark mode's blank is black, #370) twice in a row, with no `data-apex-loading`, sheet or purchase up, is woken, re-attached and, if still blank, replaced by a fresh web view on the same page (#364, #370). Never add a condition that leaves a blank page in place (#369 kept it blank for a whole upload).
 - **Replacing the page never loses anything.** Every unfinished upload, including a clip the phone is still shrinking, is kept on the phone and picked up by a fresh page (#365, #370 `resync`). A new upload path must survive a page replace before it ships.
 - **The page never holds a whole video** (#363), the chat never holds a loaded video player (#372: picture + play, one player at a time, only after a tap) and nothing heavy loads mid-action (#350).

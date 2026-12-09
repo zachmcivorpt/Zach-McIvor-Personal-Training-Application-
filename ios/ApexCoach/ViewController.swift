@@ -1266,7 +1266,12 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
                 self.view.layoutIfNeeded()
             }
         }
-        wv.evaluateJavaScript("(function(){var s=document.documentElement.style;s.transform='translateZ(0)';requestAnimationFrame(function(){requestAnimationFrame(function(){s.transform='';});});})()")
+        // #373: never a transform on <html>. This used to set a 3D transform
+        // there and clear it two animation frames later — an undrawn page runs
+        // no frames, so it stayed, and every position: fixed screen (the
+        // full-screen chat) was pushed off the screen: the blank screen after
+        // the second video. Only ever clears one left by an older build.
+        wv.evaluateJavaScript("document.documentElement.style.removeProperty('transform')")
     }
 
     // Apple's Manage Subscriptions sheet has closed (#166) — usually after a
