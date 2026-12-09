@@ -4419,6 +4419,7 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Findings**: the same code (with #360's MediaBridge) compiles cleanly on GitHub's Macs with Xcode 26.6 in 6.5 min; Codemagic fails after ~1 min, before compiling — environment or signing, not Swift. Codemagic's log needs the owner's login.
 - **Fix**: `.github/workflows/ios-compile-check.yml` compiles the app (with the Watch app) on every `ios/` change, no signing, errors readable in GitHub. `codemagic.yaml`: installs the watchOS platform if the Xcode image lacks it (newer images ship without it), prints `xcodebuild -version` and the errors, and exits with a code naming the failure (`ios/ci/signing-failure-code.sh`: 70 certificate, 80–89 profile detail, 71 profile, 72 Swift, 73 packages, 74 SDK / platform) so it can be read from GitHub's check.
 - **Root cause (code 89)**: Codemagic's `xcode-project use-profiles` installs the App Store profiles in `~/Library/MobileDevice/Provisioning Profiles`; the newer Xcode on its image reads only `~/Library/Developer/Xcode/UserData/Provisioning Profiles`, so the archive found no profile. The signing step now copies them into both folders.
+- **Then code 73** (Swift packages couldn't be resolved with Codemagic's `xcode: latest`): pinned to `xcode: 26.6`, the version the GitHub compile check builds with.
 - **Tests**: iOS compile check passed (Xcode 26.6, BUILD SUCCEEDED). The Codemagic result is read from its check after merge.
 
 ## What still requires manual testing

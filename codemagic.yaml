@@ -31,7 +31,9 @@ workflows:
         # "true" since 1.0.5 (#261): com.apexcoaching.platform.watchkitapp needs an App Store
         # profile (ROADMAP.txt); builds the Apple Watch app in (#189).
         APEX_WATCH: "true"
-      xcode: latest
+      # #361: the Xcode the GitHub compile check builds with (latest failed
+      # to resolve the Swift packages, code 73).
+      xcode: 26.6
     scripts:
       - name: Install xcodegen
         script: |
