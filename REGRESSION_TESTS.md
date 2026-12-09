@@ -4437,6 +4437,12 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Tests**: `src/lib/uploads/nativeUpload363.test.js` (phone uploads the file and the page sends no bytes; a break resumes from what the server kept; `ready` gives a reference never stored or previewed; upload events / stop / gone; the Swift has `ready` + `uploadTask(fromFile:)` and no chunk hand-off). Without the fix the Swift check fails (the chunk hand-off is there) and the manager test fails (no `ready` handling, and the reference would be persisted). Ran 3× (95 tests passing).
 - Native: needs the next iOS build (1.0.6, new build number).
 
+### 364. White screen still seen after #363 — the app now heals a white page by itself (owner, 2026-12-09)
+
+- **Problem**: the owner saw the white screen again after sending a video. Its exact cause can't be read from here (no device log), and every earlier fix removed one cause at a time.
+- **Fix**: `ViewController` watches the real screen every 1.5 s while the app is in front (`startWhiteWatch` / `whiteWatchTick`): a picture of the screen that is all white twice in a row, with no loading screen (`data-apex-loading`), no sheet presented and no purchase in progress, → wake WebKit + re-attach the web view; still white 1 s later → a brand-new web view on the same page (at most once per 30 s). Also logs it and any page-process end in the purchase/diagnostic trace. Whatever the cause, a white page never stays.
+- **Tests**: `src/lib/whiteWatch364.test.js` (watch started with the app; two strikes; skips loading / sheets / purchases; heal order and 30 s limit). Fails without the fix (no watch in ViewController.swift). Ran 3×.
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical
