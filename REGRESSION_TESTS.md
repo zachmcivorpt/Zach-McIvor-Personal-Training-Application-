@@ -4386,6 +4386,13 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Tests**: `sessionStuck356.test.jsx` (4 of 5 fail on the old App.jsx / AppContext.jsx: no recovery, no reload, no error handler), `components/chatVideo356.test.jsx`, `lib/videoCompress356.test.js`; `coachMessaging319` / `clientMessaging320` read the player through `ChatVideo`.
 - **Still needs the iPhone**: a chat with many clips scrolls and plays normally; picking 3 videos never ends on a white page; if it ever does, it recovers by itself within 15 s.
 
+### 357. White screen in the CLIENT chat when sending a video (owner: "it's only in client chat when uploading video", 2026-12-09)
+
+- **Root cause**: the client chat is the only screen placed from `window.visualViewport` (top + height, #322), sitting over a full-screen backing in the chat's colour (`client-chat-underlay`, white in light mode, #323). Sending a video opens iOS's photo library over the page: the keyboard hides and comes back and the web view is resized while WebKit is paused, so the reading taken then can be nonsense (height 0, a top past the screen). The chat page was moved off screen / flattened and only the white backing showed — a white screen in the client chat only (the coach's chat is laid out with CSS and is dark).
+- **Fix** (`src/client/chatViewport.js`): in the iPhone app the chat is pinned with CSS (top 0, bottom 0) and never reads a number — the app already shrinks its whole web view for the keyboard (native), so the visible area is the page. In Safari it still follows the area above the keyboard, but a reading that can't be right (under 200px, negative top, past the page) falls back to the full page, and it is re-read after a file pick, on focus, pageshow and visibility changes.
+- **Tests**: `src/client/chatViewport357.test.jsx` — the real `MessagesSheet` in iPhone-app mode gets a nonsense reading + a file pick and stays pinned (fails on the old ClientApp.jsx: `top: 2000px`, checked by stashing it); readings rules for the app and Safari. `chatScroll321.test.jsx` updated (no reading → pinned with CSS); `clientMessaging320` passes.
+- **Needs the iPhone**: client app, light mode, chat → + → Video → pick 1–3 clips: the chat stays, uploads show in it.
+
 ## What still requires manual testing
 
 These cannot reasonably be automated in this environment (no physical
