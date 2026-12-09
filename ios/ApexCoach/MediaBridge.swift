@@ -51,6 +51,13 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate, URLSessionDat
     private var streamers = [String: StreamUploader]()
     private var preparing = 0
     private var pageUploads = 0
+    // #370: a fresh page (the app replaced a white one) picks every clip up
+    // again. Clips still being prepared, and the last word on each finished
+    // one ("ready" / "streamed" / "failed"), are kept here and replayed when
+    // the new page asks ("resync") — events sent while no page listened
+    // were lost, and the video sat on "Preparing" or vanished.
+    private var activeIds = Set<String>()
+    private var outcomes = [String: [String: Any]]()
 
     // #369: a chat video is being prepared, uploaded or waiting to be sent.
     // While it is, the app never replaces the page (a new web view throws the
@@ -85,6 +92,9 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate, URLSessionDat
             lock.unlock()
             streamer?.abort()
             release(id)
+            lock.lock()
+            outcomes.removeValue(forKey: id)
+            lock.unlock()
         } else if action == "upload" {
             startUpload(body)
         } else if action == "stopUpload", let uploadId = body["uploadId"] as? String {
@@ -95,6 +105,8 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate, URLSessionDat
             lock.lock()
             pageUploads = max(0, (body["active"] as? NSNumber)?.intValue ?? 0)
             lock.unlock()
+        } else if action == "resync" {
+            resync()
         } else if action == "stream", let id = body["id"] as? String {
             lock.lock()
             streamParams[id] = body
@@ -142,6 +154,7 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate, URLSessionDat
         }
         lock.lock()
         preparing += ids.count
+        ids.forEach { activeIds.insert($0) }
         lock.unlock()
         // The bubbles go up straight away, before anything is read.
         send(["type": "picked", "requestId": requestId, "ids": ids])
@@ -218,13 +231,10 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate, URLSessionDat
                 if let streamer = streamer, smaller != nil, let total = MediaBridge.size(of: file) {
                     streamer.finish(total: total) { body in
                         if let body = body {
-                            self.lock.lock()
-                            self.readyFiles[id] = file
-                            self.lock.unlock()
-                            self.send([
+                            self.settle([
                                 "type": "streamed", "id": id, "name": "video-\(id).mp4", "mime": "video/mp4",
                                 "size": NSNumber(value: total), "path": streamer.path, "body": body,
-                            ])
+                            ], file: file)
                         } else {
                             self.announceReady(id: id, file: file) // the normal upload instead
                         }
@@ -523,15 +533,14 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate, URLSessionDat
         let ext = file.pathExtension.lowercased()
         let mime = ext == "mp4" ? "video/mp4" : (ext == "m4v" ? "video/x-m4v" : "video/quicktime")
         let name = "video-\(id).\(ext.isEmpty ? "mov" : ext)"
-        lock.lock()
-        readyFiles[id] = file
-        lock.unlock()
-        send(["type": "ready", "id": id, "name": name, "mime": mime, "size": NSNumber(value: total)])
+        settle(["type": "ready", "id": id, "name": name, "mime": mime, "size": NSNumber(value: total)], file: file)
     }
 
     private func release(_ id: String) {
         lock.lock()
         let file = readyFiles.removeValue(forKey: id)
+        outcomes.removeValue(forKey: id)
+        activeIds.remove(id)
         lock.unlock()
         if let file = file {
             work.async { try? FileManager.default.removeItem(at: file) }
@@ -676,7 +685,38 @@ final class MediaBridge: NSObject, PHPickerViewControllerDelegate, URLSessionDat
     }
 
     private func fail(_ id: String, _ message: String) {
-        send(["type": "failed", "id": id, "message": message])
+        settle(["type": "failed", "id": id, "message": message], file: nil)
+    }
+
+    // #370: the clip's last word, kept for a fresh page, then sent.
+    private func settle(_ event: [String: Any], file: URL?) {
+        guard let id = event["id"] as? String else { return }
+        lock.lock()
+        if let file = file { readyFiles[id] = file }
+        outcomes[id] = event
+        lock.unlock()
+        send(event)
+    }
+
+    // #370: a new page asks what the phone still has: every clip it knows
+    // ("known": the page fails any of its own the phone has lost), then each
+    // finished clip's last word again. Upload requests made by the old page
+    // are stopped — the new page carries each upload on from what the
+    // server has (it asks first), never two at once into one session.
+    private func resync() {
+        lock.lock()
+        let known = Array(activeIds.union(readyFiles.keys).union(outcomes.keys))
+        let replay = Array(outcomes.values)
+        // Only the old page's requests: the new page's come after this message.
+        let oldTasks = Set(uploads.keys)
+        lock.unlock()
+        if !oldTasks.isEmpty {
+            session.getAllTasks { tasks in
+                for t in tasks where oldTasks.contains(t.taskIdentifier) { t.cancel() }
+            }
+        }
+        send(["type": "known", "ids": known])
+        replay.forEach { send($0) }
     }
 
     private func isCancelled(_ id: String) -> Bool {

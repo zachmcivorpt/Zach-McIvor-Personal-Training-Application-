@@ -270,7 +270,11 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
             whiteStrikes = 0
             return
         }
-        guard screenPictureWorks == true, ViewController.isWhite(cg) else {
+        // #370: any one flat colour, not only white — in dark mode the
+        // blank page is BLACK, and the watch never saw it (owner: "every
+        // time after the first, a blank screen"). Every APEX screen has
+        // something on it; loading screens are skipped below.
+        guard screenPictureWorks == true else {
             whiteStrikes = 0
             return
         }
@@ -293,7 +297,7 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
         reattachWebView()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             guard let self = self else { return }
-            let still = self.screenPicture().map { ViewController.isOneColour($0) && ViewController.isWhite($0) } ?? false
+            let still = self.screenPicture().map { ViewController.isOneColour($0) } ?? false
             let recently = self.lastWhiteRebuild.map { Date().timeIntervalSince($0) < 30 } ?? false
             if still && !recently && self.purchaseCover == nil && !self.purchaseSheetOpen {
                 self.lastWhiteRebuild = Date()
@@ -304,19 +308,26 @@ final class ViewController: UIViewController, WKNavigationDelegate, WKScriptMess
         }
     }
 
-    // #369: a page with a chat video being prepared / uploaded / sent is never
-    // replaced by these checks (it lost the video: it vanished from the
-    // thread). The page's JavaScript still answering means it's alive: wake
-    // WebKit and leave it. A page that doesn't answer at all is dead: replaced.
+    // #369 / #370: a page with a chat video being prepared / uploaded / sent
+    // gets one more wake and 1.5 s first. Still blank (or not answering at
+    // all) → a fresh web view anyway: #369 kept a white page for the whole
+    // upload (owner: second video → blank screen). The fresh page picks the
+    // video up again (MediaBridge "resync", #370): nothing is lost.
     private func replacePageUnlessUploading() {
         guard MediaBridge.shared.busy else { return rebuildWebView() }
         webView.evaluateJavaScript("1") { [weak self] value, error in
             guard let self = self else { return }
-            if error == nil, value != nil {
-                PurchaseTrace.log("page kept: a chat video is uploading (#369)")
-                self.wakeWebKit()
-            } else {
-                self.rebuildWebView()
+            guard error == nil, value != nil else { return self.rebuildWebView() }
+            PurchaseTrace.log("blank under an upload: one more wake (#370)")
+            self.wakeWebKit()
+            let page = self.webView
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                guard let self = self, self.webView === page, self.purchaseCover == nil, !self.purchaseSheetOpen else { return }
+                self.pageLooksBlank { [weak self] blank in
+                    guard let self = self, blank, self.webView === page else { return }
+                    PurchaseTrace.log("still blank: fresh web view, the upload carries on (#370)")
+                    self.rebuildWebView()
+                }
             }
         }
     }

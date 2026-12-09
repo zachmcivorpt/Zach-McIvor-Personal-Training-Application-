@@ -69,6 +69,7 @@ export function createUploadManager(deps) {
     upload, // ({ job, blob, session, onSession, onProgress, signal, getToken }) → { url }
     cancelRemote = async () => {},
     onQuota = () => {},
+    onRestored = () => {}, // #370: after this account's uploads came back from the phone
     prepareDelayMs = 0, // #355: no wait — the upload starts the moment a file is ready
     quotaMessage = "Uploads aren't working right now.",
     now = () => Date.now(),
@@ -261,7 +262,10 @@ export function createUploadManager(deps) {
         },
       });
       r.controller = null;
-      const attachment = { url: result.url, name: jobs.get(id).name, type: jobs.get(id).type, ...(jobs.get(id).attachmentExtra || {}) };
+      const cur = jobs.get(id);
+      // #371: the photo / clip's shape (from its own preview) goes on the
+      // message, so every chat sizes it right from the first frame.
+      const attachment = { url: result.url, name: cur.name, type: cur.type, ...(cur.aspect ? { aspect: cur.aspect } : {}), ...(cur.attachmentExtra || {}) };
       const next = set(id, { status: "sending", attachment, bytesSent: jobs.get(id).size, speed: null, eta: 0, fails: 0, messageDate: now() });
       await persist(next);
       deliver(id);
@@ -391,7 +395,10 @@ export function createUploadManager(deps) {
       if (!uid) return;
       // Anything picked in the moment before sign-in was confirmed is this account's.
       for (const j of jobs.values()) {
-        if (!j.uid && j.pending) set(j.id, { uid }, { quiet: true });
+        if (!j.uid && j.pending) {
+          const n = set(j.id, { uid }, { quiet: true });
+          if (n?.nativeId) persist(n, { nativePending: true, nativeId: n.nativeId });
+        }
         if (!j.uid && !j.pending) persist(set(j.id, { uid }), j.status === "queued" ? run.get(j.id)?.blob : null);
       }
       pump();
@@ -415,6 +422,12 @@ export function createUploadManager(deps) {
           jobs.set(job.id, { ...job, status: "sending" });
           continue;
         }
+        if (job.pending && job.nativeId && job.status !== "failed") {
+          // #370: still being prepared by the iPhone app when the page was
+          // replaced — the phone hands it over again ("resync").
+          jobs.set(job.id, { ...job, status: "preparing", restored: true });
+          continue;
+        }
         if (!blob) {
           // The file itself wasn't kept (store refused it): say so, never drop it silently.
           jobs.set(job.id, { ...job, status: "failed", permanent: true, error: "This upload was interrupted and the file is no longer on this phone — please choose it again." });
@@ -425,6 +438,11 @@ export function createUploadManager(deps) {
         jobs.set(job.id, { ...job, status: resumed, speed: null, eta: null, fails: 0, restored: true });
       }
       emit();
+      try {
+        onRestored();
+      } catch {
+        /* never stops the restore */
+      }
       for (const j of [...jobs.values()]) if (j.status === "sending") deliver(j.id);
       pump();
     },
@@ -484,8 +502,9 @@ export function createUploadManager(deps) {
     // #360: a video the iPhone app is still preparing natively (picked in
     // Apple's library, shrunk on the phone). The bubble shows at once with
     // its thumbnail (`poster`); the file follows through providePending.
-    // Not kept on the phone until the file has arrived.
-    enqueuePending({ kind = "video", clientId, from, name = "Video", text = "", extra, attachmentExtra, meta }) {
+    // #370: kept on the phone at once (no file — the iPhone app has it, by
+    // `nativeId`), so a replaced page still shows it and gets it back.
+    enqueuePending({ kind = "video", clientId, from, name = "Video", text = "", extra, attachmentExtra, meta, nativeId }) {
       const id = makeId();
       jobs.set(id, {
         id,
@@ -498,6 +517,7 @@ export function createUploadManager(deps) {
         attachmentExtra: attachmentExtra || null,
         meta: meta || null,
         pending: true,
+        nativeId: nativeId || null,
         name,
         size: 0,
         bytesSent: 0,
@@ -507,6 +527,8 @@ export function createUploadManager(deps) {
         createdAt: now(),
       });
       emit();
+      // A small marker stands in for the file (stores keep a job only with one).
+      if (nativeId && uid) persist(jobs.get(id), { nativePending: true, nativeId });
       return id;
     },
     updatePending(id, { poster, durationSec, prepareProgress } = {}) {
@@ -516,7 +538,8 @@ export function createUploadManager(deps) {
       if (poster) patch.poster = poster;
       if (durationSec > 0) patch.durationSec = durationSec;
       if (prepareProgress != null) patch.prepareProgress = Math.max(j.prepareProgress || 0, Math.min(0.99, prepareProgress));
-      set(id, patch, { quiet: prepareProgress != null && poster == null && !progressEmit(now()) });
+      const next = set(id, patch, { quiet: prepareProgress != null && poster == null && !progressEmit(now()) });
+      if (poster && next?.nativeId && uid) persist(next);
     },
     // → false when the job is gone (cancelled): the sender stops.
     providePending(id, file) {
@@ -530,10 +553,30 @@ export function createUploadManager(deps) {
     failPending(id, message) {
       const j = jobs.get(id);
       if (!j || !j.pending) return;
-      set(id, { status: "failed", permanent: true, error: message || "That video couldn't be prepared — please choose it again." });
+      persist(set(id, { status: "failed", permanent: true, error: message || "That video couldn't be prepared — please choose it again." }));
     },
     isPending(id) {
       return !!jobs.get(id)?.pending;
+    },
+    // #371: the shape of the photo / clip, read from its preview.
+    setAspect(id, aspect) {
+      const j = jobs.get(id);
+      const a = Number(aspect);
+      if (!j || !Number.isFinite(a) || a <= 0 || j.attachment) return;
+      const rounded = Math.round(a * 1000) / 1000;
+      if (j.aspect === rounded) return;
+      set(id, { aspect: rounded }, { quiet: true });
+    },
+    // #370: the job waiting for this iPhone-app clip (after a page replace).
+    pendingForNative(nativeId) {
+      if (!nativeId) return null;
+      for (const j of jobs.values()) if (j.pending && j.nativeId === nativeId && j.status !== "canceled") return j.id;
+      return null;
+    },
+    pendingNativeIds() {
+      const out = [];
+      for (const j of jobs.values()) if (j.pending && j.nativeId && j.status === "preparing") out.push({ jobId: j.id, nativeId: j.nativeId });
+      return out;
     },
 
     pause(id) {
@@ -573,7 +616,7 @@ export function createUploadManager(deps) {
       clearTimer(r.timer);
       jobs.set(id, { ...j, status: "canceled" });
       r.controller?.abort();
-      if (j.uploadUrl && !j.attachment) cancelRemote(j);
+      if ((j.uploadUrl && !j.attachment) || j.nativeId) cancelRemote(j);
       revokeObjectURL(r.previewUrl);
       run.delete(id);
       jobs.delete(id);
