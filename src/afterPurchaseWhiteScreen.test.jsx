@@ -18,35 +18,21 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { Routed } from "./App";
 
-let mockUseApp;
-vi.mock("./lib/AppContext", () => ({ useApp: () => mockUseApp(), PROFILE_CACHE_KEY: "apexProfileCache" }));
-vi.mock("./coach/CoachShell", () => ({ default: () => <div>COACH_SHELL</div> }));
-vi.mock("./client/ClientApp", () => ({ default: () => <div>CLIENT_APP</div> }));
 vi.mock("./solo/SoloRoutes", () => ({ default: () => <div>SOLO_ROUTES</div> }));
 
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 
-const signedOutOfCoaching = () => ({ db: { appDesign: {} }, currentUser: null, sessionLoading: false });
-
 describe("opening the app at / (#161)", () => {
   it("signed in to Train Solo on this phone → straight into Train Solo, not the chooser", async () => {
     localStorage.setItem("apexSoloSignedIn", "1");
-    mockUseApp = signedOutOfCoaching;
     render(<MemoryRouter initialEntries={["/"]}><Routed /></MemoryRouter>);
     expect(await screen.findByText("SOLO_ROUTES")).toBeTruthy();
     expect(screen.queryByText("Coaching")).toBe(null);
   });
   it("not signed in to anything → the first page, then the chooser (#207)", async () => {
-    mockUseApp = signedOutOfCoaching;
     render(<MemoryRouter initialEntries={["/"]}><Routed /></MemoryRouter>);
     expect(await screen.findByLabelText("Get started")).toBeTruthy();
-  });
-  it("a coaching session still wins (coached app unchanged)", async () => {
-    localStorage.setItem("apexSoloSignedIn", "1");
-    mockUseApp = () => ({ db: { appDesign: {} }, currentUser: { id: "c1", role: "client" }, sessionLoading: false });
-    render(<MemoryRouter initialEntries={["/"]}><Routed /></MemoryRouter>);
-    expect(await screen.findByText("CLIENT_APP")).toBeTruthy();
   });
 });
 
@@ -79,8 +65,10 @@ describe("the native app's 'page is ready' check after a purchase (#161)", () =>
     expect(await runCheck("<main>My Training</main>", '<div data-testid="solo-welcome"></div>')).toBeGreaterThan(0);
     expect(await runCheck("<main>My Training</main>")).toBeGreaterThan(0);
   });
-  it("both loading placeholders carry the marker", () => {
-    expect(readFileSync("src/App.jsx", "utf8")).toMatch(/function SessionLoadingScreen[\s\S]*?data-apex-loading/);
+  it("every loading placeholder carries the marker", () => {
+    // The admin console's loading frames (#375).
+    expect(readFileSync("src/App.jsx", "utf8")).toMatch(/function AdminLoadingScreen[\s\S]*?data-apex-loading/);
+    expect(readFileSync("src/admin/AdminApp.jsx", "utf8")).toMatch(/function Splash[\s\S]*?data-apex-loading/);
     // Train Solo's loading screen is SoloLaunchScreen (#165).
     expect(readFileSync("src/solo/SoloRoutes.jsx", "utf8")).toMatch(/function SoloSessionLoadingScreen[\s\S]*?<SoloLaunchScreen/);
     expect(readFileSync("src/solo/SoloLaunchScreen.jsx", "utf8")).toMatch(/data-apex-loading/);

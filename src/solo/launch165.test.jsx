@@ -79,12 +79,11 @@ describe("opening the app on a Train Solo member's phone", () => {
     await screen.findByText("solo-routes");
   });
 
-  it("someone who also uses Coaching on this phone keeps the old order (waits)", async () => {
+  it("a phone that also used Coaching before #375 goes straight to Train Solo too", async () => {
     localStorage.setItem("apexSoloSignedIn", "1");
     localStorage.setItem("apexProfileCache", JSON.stringify({ role: "client" }));
     await renderRootWhileCoachingLoads();
-    await new Promise((r) => setTimeout(r, 20));
-    expect(screen.getByTestId("where").textContent).toBe("/");
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/solo/home"));
   });
 });
 

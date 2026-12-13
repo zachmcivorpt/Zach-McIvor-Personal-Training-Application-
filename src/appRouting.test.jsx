@@ -1,34 +1,23 @@
 // @vitest-environment jsdom
 //
-// Regression coverage for the Train Solo entry-point routing change. The
-// ONLY behavioral change in App.jsx for this feature is RootRedirect's
-// unauthenticated branch: was <Navigate to="/login" replace />, now
-// <Navigate to="/start" replace />. Everything else — RequireRole, the
-// authenticated-coach/authenticated-client branches of RootRedirect, the
-// /login, /coach/*, /app/* routes themselves — must be provably unchanged,
-// not just "should be fine by inspection." These tests render the real
-// Routed() tree (exported from App.jsx solely to make this possible) at
-// different starting paths with a mocked useApp(), and assert on which
-// screen actually lands — not a code-reading argument, an actual render.
+// App routing after #375 (coach and client apps removed): signed-out
+// visitors land on /start, a Train Solo member's phone goes straight to
+// Train Solo, Train Solo's own routes are reachable, and the admin console
+// lives only at /admin. Renders the real Routed() tree at different
+// starting paths and asserts on which screen actually lands.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { Routed } from "./App";
 
-let mockUseApp;
-vi.mock("./lib/AppContext", () => ({
-  useApp: () => mockUseApp(),
-}));
-
-// Heavy lazy-loaded shells — stubbed so these tests exercise routing
-// decisions only, not CoachShell/ClientApp/SoloRoutes' own huge trees
-// (each independently tested elsewhere).
-vi.mock("./coach/CoachShell", () => ({ default: () => <div>COACH_SHELL</div> }));
-vi.mock("./client/ClientApp", () => ({ default: () => <div>CLIENT_APP</div> }));
+// Heavy lazy-loaded trees — stubbed so these tests exercise routing only.
 vi.mock("./solo/SoloRoutes", () => ({ default: () => <div>SOLO_ROUTES</div> }));
+vi.mock("./admin/AdminApp", () => ({ default: () => <div>ADMIN_APP</div> }));
+vi.mock("./solo/useSoloLoginBackground", () => ({ useSoloLoginBackground: () => ({}) }));
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -40,72 +29,51 @@ function renderAt(path) {
   );
 }
 
-// LoginScreen reads db.appDesign — minimal stand-in, same shape AppContext
-// provides pre-auth.
-const baseAppState = { db: { appDesign: {} } };
-
-describe("App routing — unauthenticated visitors", () => {
-  it("/ redirects a signed-out visitor to /start (the new entry point, not /login)", async () => {
-    mockUseApp = () => ({ ...baseAppState, currentUser: null, sessionLoading: false });
+describe("App routing — signed-out visitors", () => {
+  it("/ redirects a signed-out visitor to /start", async () => {
     renderAt("/");
     // #207: the first page comes first; its arrow opens the chooser.
     fireEvent.click(await screen.findByLabelText("Get started"));
-    expect(await screen.findByText("Coaching")).toBeTruthy();
-    expect(screen.getByText("Train Solo")).toBeTruthy();
+    expect(await screen.findByText("Train Solo")).toBeTruthy();
   });
 
   it("an unknown path also redirects a signed-out visitor to /start", async () => {
-    mockUseApp = () => ({ ...baseAppState, currentUser: null, sessionLoading: false });
     renderAt("/some/unknown/path");
     expect(await screen.findByLabelText("Get started")).toBeTruthy();
   });
 
-  it("/login is still directly reachable and unchanged — StartScreen does not intercept it", async () => {
-    mockUseApp = () => ({ ...baseAppState, currentUser: null, sessionLoading: false, hasCoach: true });
-    renderAt("/login");
-    expect(await screen.findByPlaceholderText("you@example.com")).toBeTruthy();
-  });
-
-  it("while session is still loading, shows the loading splash — not /start, not /login", async () => {
-    mockUseApp = () => ({ ...baseAppState, currentUser: null, sessionLoading: true });
-    const { container } = renderAt("/");
-    expect(screen.queryByText("Train Solo")).toBeNull();
-    expect(container.querySelector("img, svg")).toBeTruthy();
-  });
-});
-
-describe("App routing — authenticated Coaching users are completely unaffected", () => {
-  it("an authenticated coach visiting / still lands on the coach console, not /start", async () => {
-    mockUseApp = () => ({ ...baseAppState, currentUser: { role: "coach" }, sessionLoading: false });
-    renderAt("/");
-    expect(await screen.findByText("COACH_SHELL")).toBeTruthy();
-    expect(screen.queryByText("Train Solo")).toBeNull();
-  });
-
-  it("an authenticated client visiting / still lands on the client app, not /start", async () => {
-    mockUseApp = () => ({ ...baseAppState, currentUser: { role: "client" }, sessionLoading: false });
-    renderAt("/");
-    expect(await screen.findByText("CLIENT_APP")).toBeTruthy();
-    expect(screen.queryByText("Train Solo")).toBeNull();
-  });
-
-  it("an authenticated coach hitting /app (the wrong role's route) is bounced to /coach, same as before", async () => {
-    mockUseApp = () => ({ ...baseAppState, currentUser: { role: "coach" }, sessionLoading: false });
-    renderAt("/app");
-    expect(await screen.findByText("COACH_SHELL")).toBeTruthy();
-  });
-
-  it("a signed-out visitor hitting /coach directly still redirects to /login, not /start", async () => {
-    mockUseApp = () => ({ ...baseAppState, currentUser: null, sessionLoading: false, hasCoach: true });
-    renderAt("/coach");
-    expect(await screen.findByPlaceholderText("you@example.com")).toBeTruthy();
+  it("the removed coach and client paths land on /start too (#375)", async () => {
+    for (const path of ["/coach", "/app", "/activate"]) {
+      renderAt(path);
+      expect(await screen.findByLabelText("Get started")).toBeTruthy();
+      cleanup();
+    }
   });
 });
 
 describe("App routing — Train Solo routes are reachable and isolated", () => {
-  it("/solo/* renders the Train Solo route tree regardless of Coaching auth state", async () => {
-    mockUseApp = () => ({ ...baseAppState, currentUser: null, sessionLoading: false });
+  it("/solo/* renders the Train Solo route tree", async () => {
     renderAt("/solo/register");
     expect(await screen.findByText("SOLO_ROUTES")).toBeTruthy();
+  });
+
+  it("a Train Solo member's phone opens Train Solo from /", async () => {
+    localStorage.setItem("apexSoloSignedIn", "1");
+    renderAt("/");
+    expect(await screen.findByText("SOLO_ROUTES")).toBeTruthy();
+  });
+});
+
+describe("App routing — admin console (#375)", () => {
+  it("/admin renders the admin console's own tree", async () => {
+    renderAt("/admin");
+    expect(await screen.findByText("ADMIN_APP")).toBeTruthy();
+  });
+
+  it("Train Solo's start screen never links to the admin console", async () => {
+    renderAt("/start?step=choose");
+    await screen.findByText("Train Solo");
+    const hrefs = [...document.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+    expect(hrefs.some((h) => (h || "").startsWith("/admin"))).toBe(false);
   });
 });

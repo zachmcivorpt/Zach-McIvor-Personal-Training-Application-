@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useApp, programPhases, computeWeekOnePreview } from "../lib/AppContext";
+import { programPhases } from "../lib/AppContext";
+import { useAdmin, computeWeekOnePreview } from "./AdminContext";
 import { newId } from "../lib/id";
 import { uploadSoloProgramArtwork } from "../lib/storage";
 import { Field, TextInput, TextArea, Select, PrimaryButton, SecondaryButton, BottomSheet, ExerciseThumb } from "../components/ui";
@@ -30,8 +31,7 @@ import { SOLO_ACCENT_PALETTE } from "../solo/SoloThemeContext";
 import { PLANS, TIER_LABELS, formatPlanPrice } from "../solo/soloAccess";
 import { visiblePrograms } from "../solo/recommendations";
 
-// Same "⋯" overflow pattern as CoachPrograms.jsx — kept local rather than
-// shared since the two files' action sets differ and it's a small component.
+// A small "⋯" overflow menu for row actions.
 function OverflowMenu({ items, label = "More actions" }) {
   const [open, setOpen] = useState(false);
   return (
@@ -188,8 +188,8 @@ function CategoryRow({ category, publishedCount, onMoveUp, onMoveDown, canMoveUp
   );
 }
 
-function CoachSoloCategories({ showToast }) {
-  const { db, createSoloCategory, updateSoloCategory, setSoloCategoryArchived, reorderSoloCategories } = useApp();
+function AdminSoloCategories({ showToast }) {
+  const { db, createSoloCategory, updateSoloCategory, setSoloCategoryArchived, reorderSoloCategories } = useAdmin();
   const [newOpen, setNewOpen] = useState(false);
   const [renaming, setRenaming] = useState(null); // category | null
 
@@ -551,7 +551,7 @@ function EditProgramSheet({ open, onClose, program, allCategories, onSave }) {
   );
 }
 
-// Phase/workout editing mirrors CoachPrograms.jsx's own pattern exactly —
+// Phase/workout editing —
 // reusing WorkoutEditor for the actual day/exercise structure.
 function EditPhaseSheet({ open, onClose, phase, onSave }) {
   const [name, setName] = useState("");
@@ -634,8 +634,8 @@ function WorkoutRow({ day, exercisesById, onOpen, onDelete }) {
   );
 }
 
-function CoachSoloPrograms({ showToast }) {
-  const { db, createSoloProgram, updateSoloProgram, deleteSoloProgram } = useApp();
+function AdminSoloPrograms({ showToast }) {
+  const { db, createSoloProgram, updateSoloProgram, deleteSoloProgram } = useAdmin();
   const [selectedId, setSelectedId] = useState(null);
   const [selectedPhaseId, setSelectedPhaseId] = useState(null);
   const [newProgramOpen, setNewProgramOpen] = useState(false);
@@ -656,9 +656,8 @@ function CoachSoloPrograms({ showToast }) {
   const selected = programs.find((p) => p.id === selectedId) || null;
   // The full phases/days/exercises live on the separately-gated
   // soloProgramContent/{id} doc, not on `selected` itself — see
-  // AppContext.jsx's createSoloProgram/updateSoloProgram comment. The
-  // coach reads it here the same way any other coach-only collection is
-  // read (db.soloProgramContent, watched coach-wide in AppContext.jsx).
+  // AdminContext.jsx's createSoloProgram/updateSoloProgram (admin-only
+  // read, watched in AdminContext.jsx).
   const selectedContent = (db.soloProgramContent || []).find((c) => c.id === selected?.id);
 
   // One-off backfill: programs saved before weekOnePreview carried
@@ -1130,14 +1129,14 @@ function CoachSoloPrograms({ showToast }) {
 // Shell — Programs | Categories sub-nav, matching the design canvas
 // =====================================================================
 
-// Train Solo's one coach-configurable branding setting: an accent colour
+// Train Solo's one admin-configurable branding setting: an accent colour
 // for the customer app (used instead of the fixed MEASURE_BLUE in a
 // handful of Solo customer screens — see SoloThemeContext.jsx). The logo
 // is deliberately NOT configurable here: Train Solo's customer screens
-// always show the real APEX mountain mark, never a per-coach choice —
+// always show the real APEX mountain mark, never a per-admin choice —
 // that's the agreed design, not an oversight.
-function CoachSoloBranding({ showToast }) {
-  const { db, updateSoloBranding } = useApp();
+function AdminSoloBranding({ showToast }) {
+  const { db, updateSoloBranding } = useAdmin();
   const current = db.soloBranding?.accent || "blue";
 
   function pick(value) {
@@ -1149,14 +1148,14 @@ function CoachSoloBranding({ showToast }) {
     <div className="max-w-xl">
       <div className="rounded-xl p-4 mb-5" style={{ backgroundColor: "rgba(47,143,255,0.08)", border: "1px solid rgba(47,143,255,0.2)" }}>
         <p className="text-white text-sm leading-relaxed">
-          These settings apply to Train Solo only — the independent, coach-free side of APEX. They do not change your Coaching app's
-          logo, colours, or login screen in any way.
+          These settings apply to the Train Solo app's accent colour only. They do not change the APEX logo or the login
+          screen.
         </p>
       </div>
 
       <p className="text-white text-[11px] font-bold tracking-wide uppercase mb-1">Solo logo</p>
       <p className="text-white text-xs mb-4">
-        Always the existing APEX mark — the same one shown on Login and the Coach Console. This isn't configurable for Train Solo.
+        Always the existing APEX mark — the same one shown on the login screens. This isn't configurable for Train Solo.
       </p>
 
       <p className="text-white text-[11px] font-bold tracking-wide uppercase mb-2">Solo accent colour</p>
@@ -1187,8 +1186,8 @@ function CoachSoloBranding({ showToast }) {
 // a time, everything else free). Test accounts see the tiers early — for
 // trying it on TestFlight with sandbox purchases.
 const LAUNCH_TARGET_PROGRAMS = 5;
-function CoachSoloSubscriptions({ showToast }) {
-  const { db, setSoloMonetisationLive, setSoloTestAccount } = useApp();
+function AdminSoloSubscriptions({ showToast }) {
+  const { db, setSoloMonetisationLive, setSoloTestAccount } = useAdmin();
   const settings = db.soloMonetisation || {};
   const live = settings.live === true;
   const published = visiblePrograms(db.soloPrograms || [], db.soloProgramCategories || []).length;
@@ -1308,7 +1307,7 @@ function CoachSoloSubscriptions({ showToast }) {
   );
 }
 
-export default function CoachTrainSolo({ showToast }) {
+export default function AdminTrainSolo({ showToast }) {
   const [tab, setTab] = useState("programs");
 
   return (
@@ -1317,7 +1316,7 @@ export default function CoachTrainSolo({ showToast }) {
         <Mountain size={18} className="text-white" />
         <h1 className="text-white text-lg font-bold">Train Solo</h1>
       </div>
-      <p className="text-white text-sm mb-4">Manage the independent, coach-free side of APEX — its own programs and catalogue categories.</p>
+      <p className="text-white text-sm mb-4">Create, edit, organise and publish Train Solo programs and catalogue categories.</p>
 
       <div className="flex gap-1 border-b mb-5" style={{ borderColor: CLIENT_DARK_BORDER }}>
         {[
@@ -1340,10 +1339,10 @@ export default function CoachTrainSolo({ showToast }) {
         ))}
       </div>
 
-      {tab === "programs" && <CoachSoloPrograms showToast={showToast} />}
-      {tab === "categories" && <CoachSoloCategories showToast={showToast} />}
-      {tab === "branding" && <CoachSoloBranding showToast={showToast} />}
-      {tab === "subscriptions" && <CoachSoloSubscriptions showToast={showToast} />}
+      {tab === "programs" && <AdminSoloPrograms showToast={showToast} />}
+      {tab === "categories" && <AdminSoloCategories showToast={showToast} />}
+      {tab === "branding" && <AdminSoloBranding showToast={showToast} />}
+      {tab === "subscriptions" && <AdminSoloSubscriptions showToast={showToast} />}
     </div>
   );
 }

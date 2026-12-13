@@ -164,7 +164,7 @@ import { RestRing } from "../components/RestRing";
 // Only a coach browsing as this client edits workouts here, so the editor
 // (and the coach exercise screens it pulls in) loads when first opened,
 // not with every client's app start (#126).
-const WorkoutEditor = React.lazy(() => import("../coach/WorkoutEditor"));
+const WorkoutEditor = React.lazy(() => import("../admin/WorkoutEditor"));
 // Train Solo's muscle map card, shown as-is on Progress (#216); loaded only there.
 // Coach video feedback (#219): only loaded when Check-ins opens.
 const ClientVideoFeedback = React.lazy(() => import("./VideoFeedbackClient"));

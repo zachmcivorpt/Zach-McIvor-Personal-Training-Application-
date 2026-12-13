@@ -17,11 +17,11 @@ import { createContext, useContext } from "react";
 // glass HUD — translucent panels with a hairline border and blur over a
 // dark backdrop with a faint blue glow and grid. Coach-only. A DarkPanel
 // inside <CoachGlass> renders as glass; everywhere else it is unchanged.
-const CoachGlassContext = createContext(false);
-export function CoachGlass({ children }) {
-  return <CoachGlassContext.Provider value={true}>{children}</CoachGlassContext.Provider>;
+const AdminGlassContext = createContext(false);
+export function AdminGlass({ children }) {
+  return <AdminGlassContext.Provider value={true}>{children}</AdminGlassContext.Provider>;
 }
-export const useCoachGlass = () => useContext(CoachGlassContext);
+export const useAdminGlass = () => useContext(AdminGlassContext);
 
 // #338: every token below reads a CSS variable whose fallback is the dark
 // value, so dark is unchanged and html.coach-light (index.css) swaps them.
@@ -91,7 +91,7 @@ export function GlassButton({ tone, className = "", style, children, ...rest }) 
 export function DarkPage({ children, className = "", padded = true }) {
   // Inside the glass coach shell (#212) the page is see-through, so the
   // shell's Jarvis backdrop shows behind every tab.
-  const glass = useCoachGlass();
+  const glass = useAdminGlass();
   return (
     <div className="-mt-14 -mb-16 pt-14 pb-16 md:mt-0 md:mb-0 md:pt-0 md:pb-0" style={{ backgroundColor: glass ? "transparent" : CLIENT_DARK_BG, minHeight: "100%" }}>
       <div className={`max-w-7xl mx-auto py-5 md:px-8 md:py-8 ${padded ? "px-4" : ""} ${className}`}>{children}</div>
@@ -138,7 +138,7 @@ export function MountainTexture({ mono = false }) {
 // beam=false drops the chamfer tile's diagonal light beam; glow=false the
 // plain panel's top-right corner glow.
 export function DarkPanel({ children, className = "", chamfer = false, style, beam = true, glow = true }) {
-  const glass = useCoachGlass();
+  const glass = useAdminGlass();
   if (glass) {
     return (
       <div className={`relative overflow-hidden rounded-2xl ${className}`} style={{ ...GLASS, ...style }} data-glass="true">
@@ -213,7 +213,7 @@ export function StatCard({ icon: Icon, label, value, trend, trendKind = "neutral
 // greeting/date/bell/avatar — those live once, in CoachShell's own chrome,
 // not duplicated on every page.
 export function DarkPageHeader({ title, subtitle, right, texture = false }) {
-  const glass = useCoachGlass();
+  const glass = useAdminGlass();
   return (
     <div className="relative overflow-hidden rounded-2xl mb-4 border" style={glass ? GLASS : { backgroundColor: CLIENT_DARK_SURFACE, borderColor: CLIENT_DARK_BORDER }}>
       {texture && <MountainTexture />}

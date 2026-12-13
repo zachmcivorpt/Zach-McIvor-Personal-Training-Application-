@@ -11,6 +11,12 @@ relevant: invite emails, onboarding copy, client-facing docs/guides, and
 any "how do I get the app" messaging. Don't describe install as
 browser-only "add to home screen" — that's no longer the primary path.
 
+## Coach and client apps discontinued; admin console (#375, owner 2026-12-13)
+
+- **Train Solo is the product.** The coached client app and the coach console are permanently discontinued: no route reaches them (`/coach`, `/app`, `/activate` → start screen; `/login` → Train Solo's sign-in). Never bring a coach or client screen, route, listener or function back. Sections below about the coached client app / coach console describe removed code and no longer apply.
+- **Admin console** (`src/admin/`, `/admin` only): the owner's own login for creating, editing, organising and publishing Train Solo programs (Programs, Categories, Branding, Subscriptions) and the exercise library Train Solo reads. It signs in on the default Firebase app (`auth`), never `soloAuth`; only `users/{uid}.role` === `ADMIN_ROLE` (the owner's existing account; set only server-side) gets in, anyone else is signed straight back out, and firestore.rules refuse its writes for anyone else. Lazy-loaded; no Train Solo screen links to it; never import `src/admin` from `src/solo`. Keep `adminAccess375.test.jsx` passing.
+- **Never touch Train Solo to change coaching or admin code.** `client/ClientApp.jsx` and `lib/AppContext.jsx` stay only for the parts Train Solo imports (exercise / progress sheets; `programPhases`, `estimate1RM`, `getPreviousSets`, `getBestEverStats`).
+
 ## Visual design conventions
 
 Target look: dark, restrained, technical, premium. Applies identically in

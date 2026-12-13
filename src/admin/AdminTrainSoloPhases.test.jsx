@@ -15,8 +15,10 @@ const phases = [
 ];
 vi.mock("../lib/AppContext", () => ({
   programPhases: (content) => content?.phases || [],
+}));
+vi.mock("./AdminContext", () => ({
   computeWeekOnePreview: () => ({ sessionsPerWeek: 0 }),
-  useApp: () => ({
+  useAdmin: () => ({
     db: {
       exercises: [],
       soloProgramCategories: [],
@@ -36,8 +38,8 @@ beforeEach(() => updateSoloProgram.mockClear());
 afterEach(cleanup);
 
 async function openProgram() {
-  const { default: CoachTrainSolo } = await import("./CoachTrainSolo");
-  render(<CoachTrainSolo showToast={() => {}} />);
+  const { default: AdminTrainSolo } = await import("./AdminTrainSolo");
+  render(<AdminTrainSolo showToast={() => {}} />);
   fireEvent.click(screen.getAllByText("Test Program")[0]);
 }
 

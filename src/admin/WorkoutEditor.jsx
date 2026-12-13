@@ -1,9 +1,9 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { useApp } from "../lib/AppContext";
+import { useAdmin } from "./AdminContext";
 import { TextInput, TextArea, Select, ExerciseThumb, FullScreenOverlay } from "../components/ui";
 import { X, Plus, GripVertical, Search, Video, Dumbbell, Link2, RefreshCw, Ungroup, Edit3, Play, Hand, Copy, Trash2 } from "lucide-react";
-import { ExerciseSheet } from "./CoachExercises";
+import { ExerciseSheet } from "./AdminExercises";
 import { parseVideoUrl } from "../lib/video";
 import { matchesSearch } from "../lib/search";
 
@@ -90,7 +90,7 @@ function withRowIds(rows) {
 // and `dateHint(date)` can return a short warning shown under it (e.g.
 // that the date already has another workout scheduled).
 export default function WorkoutEditor({ open, day, exercises, onClose, onSave, showToast, showDate = false, dateHint }) {
-  const { createExercise } = useApp();
+  const { createExercise } = useAdmin();
   const [label, setLabel] = useState(day?.label || "");
   const [date, setDate] = useState(day?.date || "");
   const [instructions, setInstructions] = useState(day?.instructions || "");

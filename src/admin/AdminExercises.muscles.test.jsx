@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 const app = vi.hoisted(() => ({ createExercise: vi.fn(), updateExercise: vi.fn(), deleteExercise: vi.fn() }));
-vi.mock("../lib/AppContext", () => ({ useApp: () => app }));
+vi.mock("./AdminContext", () => ({ useAdmin: () => app }));
 
 afterEach(() => {
   cleanup();
@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 async function openNew() {
-  const { ExerciseSheet } = await import("./CoachExercises");
+  const { ExerciseSheet } = await import("./AdminExercises");
   render(<ExerciseSheet open exercise={null} onClose={() => {}} showToast={() => {}} />);
 }
 
