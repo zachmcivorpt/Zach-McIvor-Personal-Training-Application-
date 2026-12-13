@@ -1,21 +1,23 @@
-# APEX Coaching Platform
+# APEX — Train Solo
 
 ## Product status
 
 APEX is a **live, published app on the Apple App Store**
 (https://apps.apple.com/app/id6810194114) — not just an installable PWA.
-Clients download it from the App Store link in their invite email, then
-open the activation link from that same email to set their password.
-Treat this as the real, current distribution model everywhere it's
-relevant: invite emails, onboarding copy, client-facing docs/guides, and
-any "how do I get the app" messaging. Don't describe install as
-browser-only "add to home screen" — that's no longer the primary path.
+The product is **Train Solo** (self-guided training, `src/solo/`), plus a
+separate owner-only admin console (`/admin`) for its programs. Coaching
+(coach console + coached client app, invite / activation emails) is
+permanently discontinued (#375). Don't describe install as browser-only
+"add to home screen".
 
 ## Coach and client apps discontinued; admin console (#375, owner 2026-12-13)
 
-- **Train Solo is the product.** The coached client app and the coach console are permanently discontinued: no route reaches them (`/coach`, `/app`, `/activate` → start screen; `/login` → Train Solo's sign-in). Never bring a coach or client screen, route, listener or function back. Sections below about the coached client app / coach console describe removed code and no longer apply.
-- **Admin console** (`src/admin/`, `/admin` only): the owner's own login for creating, editing, organising and publishing Train Solo programs (Programs, Categories, Branding, Subscriptions) and the exercise library Train Solo reads. It signs in on the default Firebase app (`auth`), never `soloAuth`; only `users/{uid}.role` === `ADMIN_ROLE` (the owner's existing account; set only server-side) gets in, anyone else is signed straight back out, and firestore.rules refuse its writes for anyone else. Lazy-loaded; no Train Solo screen links to it; never import `src/admin` from `src/solo`. Keep `adminAccess375.test.jsx` passing.
-- **Never touch Train Solo to change coaching or admin code.** `client/ClientApp.jsx` and `lib/AppContext.jsx` stay only for the parts Train Solo imports (exercise / progress sheets; `programPhases`, `estimate1RM`, `getPreviousSets`, `getBestEverStats`).
+- **Train Solo is the product.** The coached client app and the coach console are permanently discontinued: no route reaches them (`/coach`, `/app`, `/activate` → start screen, or Train Solo on a member's phone; `/login` → Train Solo's sign-in). Never bring a coach or client screen, route, listener, Cloud Function or rule back.
+- **Sections below marked "REMOVED (#375)"** describe coach / client code that is no longer routed. Don't follow them for new work; they go when that code is deleted.
+- **Admin console** (`src/admin/`, `/admin` only): the owner's own login for creating, editing, organising and publishing Train Solo programs (Programs, Categories, Branding, Subscriptions) and the exercise library Train Solo reads. It signs in on the default Firebase app (`auth`), never `soloAuth`; only `users/{uid}.role` === `ADMIN_ROLE` (the owner's existing account, value "coach"; set only server-side) gets in, anyone else is signed straight back out, and firestore.rules refuse its writes for anyone else. Lazy-loaded; no Train Solo screen links to it; never import `src/admin` from `src/solo`. Dark glass only (`darkUI.jsx`). No duplicate-exercise remover (it could delete exercises programs and members' own sessions use). Keep `adminAccess375.test.jsx` passing.
+- **Never touch Train Solo to change coaching or admin code.** `client/ClientApp.jsx` and `lib/AppContext.jsx` stay only for the parts Train Solo imports (exercise / progress sheets; `programPhases`, `estimate1RM`, `getPreviousSets`, `getBestEverStats`). Shared files (`components/`, `lib/`, `theme.js`, `index.html`, `index.css`) are edited only where provably not on Train Solo's path.
+- **Removal status (2026-12-13)**: stage 1 done (routing + admin). Stage 2 PENDING the owner's approval: delete the unreachable coach / client files and the dead parts of `ClientApp.jsx` / `AppContext.jsx`, then coach-only Cloud Functions, `api/` endpoints, Firestore / Storage rules and unused dependencies. Until then 43 coach / client test files fail (they test unrouted code); that is expected, not a regression to "fix".
+- **Open owner decisions**: the start screen's chooser still shows a "Coaching" button (a Train Solo screen, left untouched; it opens Train Solo's sign-in) — remove only with the owner's OK. The Apple Watch app (`ios/ApexWatch/`, coached-only) stays until the owner schedules a native build.
 
 ## Visual design conventions
 
@@ -56,6 +58,8 @@ rather than inventing new colors per screen:
 
 ### Coached client app look (#279, owner's mock-up 2026-11-18 — "exactly the same")
 
+> **REMOVED (#375)** — coach / client code, no longer routed. Not a rule for new work.
+
 - Tokens in `src/client/clientLook.js` (`clientLook(dark)`): WHITE page in light mode (#FFFFFF, flowing into the white top strip, #283 — never a grey page; faint grey glows lower down only; dark #070708), frosted glass cards and tiles (#299, owner's reference: see-through soft-grey glass on white — cards kept light, not heavy grey (#300) / charcoal in dark, a top-down sheen, a lit rim, a wide soft shadow, `blur(24–26px) saturate(170–180%)` + `-webkit-`; change the look in the `clientLook` tokens, never per card), Nutrition's Scan Food tile, date pill, chart button and the unselected side of Today / My Meal Guide are glass too; the workout card and focus banner carry the same lit rim (focus banner dark grey glass in light mode), black ink and black accents, MEASURE_BLUE only as dots/outlines for "now". Parts in `src/client/ClientLook.jsx`. 10px gutters (`px-2.5`/`mx-2.5`) on Home and Your Program (#288, owner: a little wider than the mock-up's 14px).
 - **Every tab's TabHeader** is `ClientTopBar`: the APEX mark only, ON THE LEFT on every tab (never centred, #280; NO "APEX" wordmark, owner), bell (red dot when notifications are waiting) and profile buttons, wired through `ClientChromeContext`.
 - **Home order and sizes match the mock-up** (measured against it at 390pt): greeting ("GOOD MORNING", first name at 22px bold — not bigger, #280 — a thin bar, "Stronger than yesterday." — no emoji) + the 132×46 streak card (smaller than the mock-up's 156×54, owner #293) (the mock-up's flame; "N sessions in a row" from `sessionStreak` (the label on two short lines so it stays inside the card, #293) — the ONE streak in the client app, also Progress's Current Streak: scheduled training sessions done in a row, rest days and today's undone session never break it, cardio never counts, #290; opens Progress); the week strip (done = black tick, training day = BLUE dot, chosen day = black circle with a blue outline that keeps 3.5px clear of the weekday and the mark — 7px / 4px spacing, #298 — no heading/arrows on screen, swipe for another week); the workout card on `public/brand/home-workout.jpg` (cut from the mock-up; the name stays left of the photo, 22px past 16 characters, #284) with Start / Resume (or View Workout), View Plan → Training's Your Program (never the workout, #282); Nutrition (ring — blue, GREEN within 10% under the calorie target, red once over at all, #294/#297 `calorieRingColor` — macros with dividers — protein, carbs and fat bars BLUE until within 10% of target then GREEN (#295, #296), carbs/fat red past 10% over, protein never red (#114, #294; `macroBarColor`), water +250ml / +500ml, shown in litres to 2 places — never rounded to 1, #286); four small tiles — Log Workout, Log Nutrition (opens the main Nutrition tab — never the Add Food page, #291), View Progress, Log Cardio (opens the cardio sheet); "Your Focus This Week" (`weekFocus`, own data only) on `focus-mountain.jpg`, on EVERY day shown (#284); then notifications prompt, Daily Execution (one glass card like Nutrition), groups, challenges.
@@ -66,6 +70,8 @@ rather than inventing new colors per screen:
 - Supersedes the #248/#249/#251/#256/#259/#271 Train-Solo-look rules for the coached client's Home, Training and tab bar. Progress and Profile content rules (#252, #253, #255) still apply inside the new chrome.
 
 ### Coached client: earlier rules (Concept A, 2026-10-28) — where they clash with #279 above (Home, Training tab, tab bar, header, greeting, status-bar colour), #279 wins; Progress, Profile, Nutrition and pop-up rules here still apply
+
+> **REMOVED (#375)** — coach / client code, no longer routed. Not a rule for new work.
 
 - Black-and-white gym photography (`public/brand/gym-dark.jpg`,
   `workout-1..4.jpg`): Home's workout card only. The Training tab has no
@@ -100,6 +106,8 @@ rather than inventing new colors per screen:
   card: iOS WebKit can leave the new text half-drawn (#111).
 
 ### Coach Overview (approved 2026-10-28)
+
+> **REMOVED (#375)** — coach / client code, no longer routed. Not a rule for new work.
 
 - Header (#225, owner — replaces the gym photo): the greeting and a large
   active-client count open on the page, no photo and no box, with the
@@ -367,6 +375,8 @@ rather than inventing new colors per screen:
 - The muscle map card is also on the coached client's Progress and the coach's client Progress tab (#216), lazy-loaded, unchanged.
 
 ## APEX Nutrition (coached client app)
+
+> **REMOVED (#375)** — coach / client code, no longer routed. Not a rule for new work.
 
 Goal: logging an ordinary meal faster and more reliably than MyFitnessPal,
 with numbers clients and coaches can trust. How it's built now:
@@ -846,6 +856,8 @@ any Train Solo work from now on:
 
 ## A workout in progress survives reloads (#274)
 
+> **REMOVED (#375)** — coach / client code, no longer routed. Not a rule for new work.
+
 - **A client is NEVER taken out of a workout** (#276, owner): only Complete or Discard ends one. While one is in progress, every Start / Resume / Continue (Home, Training, Calendar, previews, coach links) goes through `reopenWorkoutInProgress` and reopens THAT workout, never a fresh or different one. Home's and Training's today card show the workout in progress, whatever day it was for. A saved workout that's open or has a set entered is never dropped on a reload (`isPersistedSessionStale`), whatever day. Keep `sessionNeverLost276.test.jsx` passing. "In progress" means at least one set entered (`hasEnteredSet`, #301): a workout opened and cancelled with nothing in it is cleared and never takes over Home's card. Another day's workout with sets is labelled "Workout in progress", never "Today's workout". Keep `sessionGhost301.test.jsx` passing.
 
 - The coached client's open workout lives on the phone (`clientActiveSession_<uid>`) and reopens after any reload. Whether a saved one is still current is decided ONLY by the day it was started (`startedOn`, `isPersistedSessionStale`), never by the workout's scheduled date: Program-tab workouts have no date, and catch-up sessions are for an earlier day. Any new way to start a workout must stamp `sessionStartedOnRef`. A snapshot saved in the last 6 hours (`savedAt`) is always kept, so a workout running past midnight survives (#275).
@@ -853,6 +865,8 @@ any Train Solo work from now on:
 - **Going to another app and back never reloads** (#328, owner): a new release is NEVER applied because the app was hidden (`swUpdateCheck.js`). It's used on the next fresh open, from the banner's Refresh, or on coming back after `LONG_AWAY_MS` (8 h) with no workout open. Never add a reload on hide/visible. Every client save stays local-first (`localFirst`, #126) — workout sets live on the phone, Finish saves offline.
 
 ## Speed: local-first saves in the coached client app (#126)
+
+> **REMOVED (#375)** — coach / client code, no longer routed. Not a rule for new work.
 
 - A client action never waits for the server. Wrap client saves in
   `localFirst()` (`src/lib/offlineWrite.js`): it returns once Firestore's
@@ -872,6 +886,8 @@ any Train Solo work from now on:
   (`appLogo.js`); only a first-ever open waits for the server.
 
 ## Apple Watch logging (#189)
+
+> **REMOVED (#375)** — coach / client code, no longer routed. Not a rule for new work.
 
 - The Watch app (`ios/ApexWatch/`) never holds the workout: the phone's
   `WorkoutSession` does. Every change goes to the Watch through
@@ -903,6 +919,8 @@ any Train Solo work from now on:
 
 ## Coach console on iPhone, iPad and Mac (#190)
 
+> **REMOVED (#375)** — coach / client code, no longer routed. Not a rule for new work.
+
 - Breakpoints: phone (< md) top bar + bottom tab bar; iPad (md–xl,
   768–1279px) a labelled icon rail; laptop/desktop (xl+) the full sidebar.
   Clients: cards below lg, table from lg. Check new coach screens at
@@ -914,6 +932,8 @@ any Train Solo work from now on:
   animation on the tab wrapper would trap the full-screen overlays inside it.
 
 ## Coach client pages: Jarvis mode (#208)
+
+> **REMOVED (#375)** — coach / client code, no longer routed. Not a rule for new work.
 
 - **Every client tab** (#209) follows this: action buttons are `GLASS_BLUE`, selected toggles white.
 - **Whole coach console** (#212): `CoachShell` provides `CoachGlass` + `CardSurfaceContext`=`GLASS` over `JARVIS_BACKDROP`, so every page is glass. It is more black than blue: blue is a border or glow accent, never a fill. New coach pages use `DarkPage`/`DarkPanel` and get this for free.
@@ -941,6 +961,8 @@ any Train Solo work from now on:
 - **Styling only**: buttons and fields are unchanged. The coach's login background still shows when one is set.
 
 ## Coach video feedback (#219)
+
+> **REMOVED (#375)** — coach / client code, no longer routed. Not a rule for new work.
 
 - **Nothing leaves the coach's device before Publish Feedback.** Recording,
   editing, the overview and the rendered file live only in IndexedDB
@@ -993,15 +1015,21 @@ any Train Solo work from now on:
 
 ## Coached client weekly review (#240)
 
+> **REMOVED (#375)** — coach / client code, no longer routed. Not a rule for new work.
+
 - Sunday 6pm Sydney push `clientWeeklyReview` (switch `notificationPrefs.weeklyReview`); one a week. A push tap only opens the app, so the new review opens by itself once (Sunday 6pm–Tuesday, seen on the phone), never in View as Client.
 - Numbers come from `coachedWeekReview` (`src/lib/weeklyReview.js`) on top of `weekScorecard` (#220): keep one source so the review and the coach's video-feedback panel agree. Nothing is stored; past weeks are worked out from the logs.
 - `src/client/WeeklyReview.jsx` (lazy) is the page: frosted glass over the blurred gym photo in the client's own light/dark (light = see-through white glass over the gym photo INVERTED on white — brightening the dark photo always reads grey; small hero type, tight spacing, #241/#242), ending with "Log this week's check-in" / "Skip for now" only when a check-in is due. "Weekly reviews" is the last section of the client's Progress and of the coach's client Progress tab (read-only, `coachView`).
 
 ## Reignition workout (#311)
 
+> **REMOVED (#375)** — coach / client code, no longer routed. Not a rule for new work.
+
 - After 5 days with no training (`INACTIVITY_DAYS`), `inactivityWod` (functions/index.js) puts a Reignition workout on today's calendar, built only from the client's own current program (`buildInactivityWod`), never over a session already there. **No chat message and no push** (owner): don't add one back.
 
 ## Coach activity notifications (#215)
+
+> **REMOVED (#375)** — coach / client code, no longer routed. Not a rule for new work.
 
 - Workout / progress photo / weigh-in pushes to the coach come from server triggers (`functions/coachActivityNotify.js`), never from client-app code; switches are `notificationPrefs.workouts` / `progressPhotos` / `weighIns`. No RPE in them.
 
@@ -1013,6 +1041,8 @@ any Train Solo work from now on:
 
 ## Welcome message (#162)
 
+> **REMOVED (#375)** — coach / client code, no longer routed. Not a rule for new work.
+
 - The automatic welcome is sent by the server once ever
   (`api/client-activated.js` `sendWelcomeOnce`, id `welcome_<uid>`,
   `create()`), never from the client's session (rules refuse from:"coach").
@@ -1020,6 +1050,8 @@ any Train Solo work from now on:
   was already sent; welcome messages carry `kind: "welcome"`.
 
 ## Messaging composers (#127)
+
+> **REMOVED (#375)** — coach / client code, no longer routed. Not a rule for new work.
 
 - Every chat's message box is `MessageComposerInput`
   (`src/components/MessageComposerInput.jsx`): grows to ~6 lines, Return
@@ -1046,6 +1078,8 @@ any Train Solo work from now on:
 
 ## Chat videos (#129)
 
+> **REMOVED (#375)** — coach / client code, no longer routed. Not a rule for new work.
+
 - **Video sending ROLLED BACK to 2026-12-08** (#374, owner: "roll it back completely" after a day of blank screens). All of #345–#360 and #362–#373 were removed from the app and the iPhone app: no upload manager, no native picker / MediaBridge, no resumable uploads, no white-page watch, no poster-only videos. Videos are picked with the plain file input and uploaded as they were on 2026-12-08. Kept: chat files private to that client and the coach (storage.rules, #354, deployed from CI), the client-delete clean-up of `messageAudio` / `coachVideoFeedback`, and the iOS build fixes (#361). Never bring any of the removed work back without the owner asking, and never as one big change: one small step at a time, tested on a real iPhone by the owner before the next.
 
 - `uploadMessageVideo` must leave every clip "fast start" (index before the
@@ -1066,6 +1100,8 @@ any Train Solo work from now on:
   before chest flies, never match on "grip" alone.
 
 ## Data listeners (`src/lib/AppContext.jsx`)
+
+> **REMOVED (#375)** — coach / client code, no longer routed. Not a rule for new work.
 
 - **`db` shapes (#167)**: `db.messages`, `workoutLogs`, `nutritionLogs`,
   `workoutComments`, `progressPhotos`, `savedMeals`, `habits` and

@@ -45,12 +45,13 @@ Before shipping to production:
    production environment (`VERCEL_ENV=production` +
    `FIREBASE_SERVICE_ACCOUNT_JSON` set) — confirm the rules you intend to
    ship are actually the ones committed before triggering that build.
-4. Manually walk the critical client workflows that have no automated
+4. Manually walk the critical Train Solo workflows that have no automated
    coverage (see the "Manual verification" column below, and the
    App-Store-specific items at the very bottom) — at minimum: sign in,
-   log a food item, log a workout set, submit a check-in, upload a
-   progress photo, log out and back in as a different account on the
-   same device/browser.
+   open a program, log a workout set and finish the session, log body
+   stats / a progress photo, log out and back in as a different account
+   on the same device/browser; and sign in to the admin console at
+   /admin (#375). (Coach / client workflows are discontinued, #375.)
 5. Check the browser console for new errors/warnings on each of the
    screens touched by the release.
 6. Only once 1–5 are clean does the release go out.
@@ -4510,8 +4511,13 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Change (stage 1, routing + admin)**: Train Solo is the product going forward. App.jsx no longer mounts the coaching `AppProvider` or any coach / client route: `/coach/*`, `/app/*` and `/activate` fall through to the start screen (a Train Solo member's phone goes straight to Train Solo), and `/login` — still the target of the start screen's untouched chooser — opens Train Solo's sign-in. A new admin console at `/admin` (`src/admin/`: `AdminApp`, `AdminContext`, and the former Train Solo / exercise-library screens moved from `src/coach/` as `AdminTrainSolo`, `AdminExercises`, `WorkoutEditor`, `programDashboardUI`, `darkUI`) is the only place to create, edit, organise and publish Train Solo programs. It signs in on the default Firebase app (never Train Solo's `soloAuth`), lets in only `users/{uid}.role` = the admin value (the owner's existing account, server-set), signs anyone else straight back out, and is lazy-loaded so no Train Solo member downloads it. No Train Solo screen links to it. The exercise-library "remove duplicates" tool was dropped: it re-pointed only the coaching collections, so it could delete exercises Train Solo programs and members' own sessions use.
 - **Proof Train Solo is untouched**: a declaration-level dependency analysis from Train Solo's entry points shows it uses only `programPhases`, `estimate1RM`, `getPreviousSets`, `getBestEverStats` from `lib/AppContext.jsx` and 28 of 192 top-level declarations of `client/ClientApp.jsx` (exercise / progress sheets), none of which call `useApp()` — so removing `AppProvider` cannot affect it. No file under `src/solo/` changed except two test cases that asserted the removed coaching behaviour (`launch165.test.jsx`: a phone that also used Coaching now goes straight to Train Solo too).
 - **Tests**: `src/admin/adminAccess375.test.jsx` (signed out → admin sign-in; a member / former client / no users doc → refused and signed out; the admin gets only Train Solo + Exercises; sign-out; every old coach / client path → /start or Train Solo, never the console; /login → Train Solo sign-in); `appRouting.test.jsx` and `nativeStatusBarSync.test.jsx` rewritten for the new routes; the moved `AdminTrainSoloPhases.test.jsx` and `AdminExercises.muscles.test.jsx` run against `useAdmin`. Without the change, the old App.jsx sends `/coach` to the coach console and `/admin` to the start screen, so every case in `adminAccess375.test.jsx` fails. Vite build passes; every Train Solo, admin and shared test passes.
+- **Stage 2 (PENDING the owner's approval)**: delete the unreachable coach / client files (about 120, listed by the dependency analysis from `src/main.jsx`), the dead declarations in `client/ClientApp.jsx` / `lib/AppContext.jsx` and other shared files, then the coach-only Cloud Functions, `api/client-activated.js` / coach parts of `api/notify.js`, Firestore / Storage rules for coaching collections, unused dependencies and docs. The automated deletion was refused by the session's permission check twice, so nothing has been deleted yet.
+- **Expected failures until stage 2**: 43 test files under `src/coach/`, `src/client/` and `src/lib/videoFeedback/` fail because they test unrouted coach / client code (e.g. modules moved to `src/admin/`). The release gate's "100% green" applies to everything else: 258 files pass (every Train Solo, admin and shared test). Stage 2 removes those 43 with the code they test — never "fix" them by restoring coach code.
+- **Manual**: owner signs in at `/admin` (desktop and iPhone), opens a program, edits a workout, publishes / unpublishes a test program, and checks it appears / disappears in Train Solo; a Train Solo test account signs in, opens a program, logs a set and finishes a session; `/coach` and `/app` on the iPhone app land on the start screen.
 
 ## What still requires manual testing
+
+- **Admin console and coaching removal** (#375): see #375's Manual line.
 
 These cannot reasonably be automated in this environment (no physical
 device/hardware access, no real camera/file system, no third-party OAuth
