@@ -1,16 +1,17 @@
 // @vitest-environment jsdom
 //
-// #149: opening the coach console corrects every exercise whose stored
-// Primary / Secondary Muscles differ from its movement — only those are
-// written, a coach's manual choice is left alone, and clients never write.
+// #149 (moved to the admin console, #375): opening the admin console corrects
+// every exercise whose stored Primary / Secondary Muscles differ from its
+// movement — only those are written, a manual choice is left alone, and a
+// non-admin account never writes.
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, waitFor } from "@testing-library/react";
-import { AppProvider } from "./AppContext";
+import { AdminProvider } from "./AdminContext";
 
 const state = vi.hoisted(() => ({ role: "coach", updates: [], commits: 0 }));
 
-vi.mock("./firebase", () => ({ auth: {}, db: {}, functions: {} }));
+vi.mock("../lib/firebase", () => ({ auth: {}, db: {}, functions: {} }));
 vi.mock("firebase/functions", () => ({ httpsCallable: vi.fn(() => vi.fn()) }));
 vi.mock("firebase/auth", () => ({
   onAuthStateChanged: (_auth, cb) => {
@@ -67,17 +68,17 @@ afterEach(() => {
   state.commits = 0;
 });
 
-describe("exercise muscles corrected from the coach console (#149)", () => {
+describe("exercise muscles corrected from the admin console (#149, #375)", () => {
   it("writes only the exercise that's wrong, and not the coach's manual one", async () => {
     state.role = "coach";
-    render(<AppProvider>{null}</AppProvider>);
+    render(<AdminProvider>{null}</AdminProvider>);
     await waitFor(() => expect(state.commits).toBe(1));
     expect(state.updates).toEqual([["exercises/bench", { primaryMuscles: ["Chest"], secondaryMuscles: ["Triceps", "Shoulders"] }]]);
   });
 
-  it("a client's app never writes to the library", async () => {
+  it("a non-admin account never writes to the library", async () => {
     state.role = "client";
-    render(<AppProvider>{null}</AppProvider>);
+    render(<AdminProvider>{null}</AdminProvider>);
     await new Promise((r) => setTimeout(r, 50));
     expect(state.updates).toEqual([]);
   });

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 // The coach-set login background (settings/appDesign.loginBackgroundUrl),
 // shared by the Coaching login and Train Solo's start/login/register/

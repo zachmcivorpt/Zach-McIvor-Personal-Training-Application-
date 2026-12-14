@@ -1,10 +1,9 @@
-// The program-dashboard layout shared by Library → Programs (CoachPrograms)
-// and Train Solo → Programs (CoachTrainSolo): a calm program list, a
+// The program-dashboard layout of /admin's Train Solo → Programs
+// (AdminTrainSolo): a calm program list, a
 // detail header carried by large figures, and dropdowns (About, artwork,
 // each phase) so the page isn't one long stack of everything at once.
-// Coach-only — nothing here is used by the client app or Train Solo's
-// customer screens.
-import React, { useState } from "react";
+// Admin-only — nothing here is used by Train Solo's member screens.
+import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { MEASURE_BLUE, CLIENT_DARK_BORDER } from "../theme";
 

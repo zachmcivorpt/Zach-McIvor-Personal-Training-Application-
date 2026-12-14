@@ -9,10 +9,6 @@ function handler() {
   return typeof window !== "undefined" ? window.webkit?.messageHandlers?.apexRest : null;
 }
 
-export function restNotificationAvailable() {
-  return !!handler();
-}
-
 export function scheduleRestNotification(seconds, exerciseName) {
   const h = handler();
   const s = Math.round(Number(seconds));

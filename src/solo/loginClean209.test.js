@@ -13,7 +13,6 @@ describe("login area clean-up (#209)", () => {
     expect(hero()).toMatch(/feGaussianBlur stdDeviation/); // vector glow since #210
   });
   it("every log-in screen uses the crisp glowing mark", () => {
-    expect(readFileSync("src/auth/LoginScreen.jsx", "utf8")).toContain("<LitLogo width={104} crisp />");
     expect(readFileSync("src/solo/SoloLoginScreen.jsx", "utf8")).toContain("<LitLogo width={104} crisp />");
   });
   it("the background is a little taller than the screen, pinned to the top and clipped", () => {

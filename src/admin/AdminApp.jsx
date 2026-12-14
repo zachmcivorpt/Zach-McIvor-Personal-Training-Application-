@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { Dumbbell, LogOut, Mountain } from "lucide-react";
 import { Logo, Toast, Field, TextInput, PrimaryButton, CardSurfaceContext } from "../components/ui";

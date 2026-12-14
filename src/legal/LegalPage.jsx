@@ -1,4 +1,3 @@
-import React from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { ChevronLeft } from "lucide-react";
 import { MARK_BLACK } from "../lib/brand";

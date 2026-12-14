@@ -1,13 +1,12 @@
 // #259 (owner): the day heading row above the week strip is tight — 13px
 // heading, 24px arrow/Today buttons, 6px gap to the strip — on Train Solo's
-// My Training and its copy on the coached client Home (kept in step, #256).
+// My Training (the coached client Home's copy went with the client app, #375).
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const src = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
 describe.each([
-  ["client Home", "./ClientApp.jsx", "function ClientWeekStrip"],
   ["Train Solo", "../solo/SoloMyTrainingScreen.jsx", "function WeekStrip"],
 ])("%s day heading row (#259)", (_name, file, start) => {
   const s = src(file);

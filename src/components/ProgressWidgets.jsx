@@ -5,7 +5,7 @@
 // sees on their own phone, instead of two components drifting apart.
 import React, { useMemo, useState } from "react";
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
-import { Plus, ChevronRight, Ruler, Percent, Activity, Check, X, Trophy, HeartPulse, Droplets, Wind, Gauge } from "lucide-react";
+import { Plus, ChevronRight, Ruler, Percent, Activity, Check, X, HeartPulse, Droplets, Wind, Gauge } from "lucide-react";
 import { Card, BottomSheet, FullScreenOverlay, Field, TextInput, PrimaryButton } from "./ui";
 import { MEASURE_BLUE, GOAL_GREEN } from "../theme";
 import { localDateKey } from "../lib/dateKey";
@@ -448,30 +448,3 @@ export function ConsistencyHeatmap({ logs, scheduledWorkouts, dark = false }) {
   );
 }
 
-// Strength PR list — same "name / best lift or Not yet logged" row layout
-// on both the client's own Progress tab and the coach's web view of it.
-export function PersonalBestsCard({ personalBests, dark = false }) {
-  return (
-    <Card dark={dark}>
-      <p className={`font-semibold mb-3 ${dark ? "text-white" : "text-black"}`}>Strength Personal Bests</p>
-      <div className="space-y-2.5">
-        {personalBests.map((s) => (
-          <div key={s.name} className="flex items-center justify-between">
-            <span className={`text-sm flex items-center gap-2 ${dark ? "text-white/70" : "text-black/70"}`}>
-              <Trophy size={14} className={s.value ? (dark ? "text-white" : "text-black") : dark ? "text-white/25" : "text-black/25"} /> {s.name}
-            </span>
-            <span
-              className={
-                s.value
-                  ? `text-sm font-semibold ${dark ? "text-white" : "text-black"}`
-                  : `text-xs ${dark ? "text-white/30" : "text-black/30"}`
-              }
-            >
-              {s.value || "Not yet logged"}
-            </span>
-          </div>
-        ))}
-      </div>
-    </Card>
-  );
-}

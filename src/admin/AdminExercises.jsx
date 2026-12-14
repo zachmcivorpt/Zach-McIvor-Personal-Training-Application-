@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useAdmin } from "./AdminContext";
 import { Card, Pill, BottomSheet, Field, TextInput, TextArea, Select, PrimaryButton, DangerButton, SecondaryButton, ExerciseThumb } from "../components/ui";
 import { Plus, Upload, Search, Trash2, Download, Copy } from "lucide-react";

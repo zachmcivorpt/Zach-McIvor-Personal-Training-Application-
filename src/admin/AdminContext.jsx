@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { collection, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, writeBatch } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";

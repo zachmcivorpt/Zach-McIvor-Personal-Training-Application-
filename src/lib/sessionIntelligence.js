@@ -16,7 +16,7 @@
 // "every number is real, traceable data" rule src/lib/apexInsights.js
 // follows, just one grounded observation instead of a whole rules engine,
 // since this renders inline in a workout screen rather than a dashboard.
-import { countExercises, estimateWorkoutMinutes, countWorkoutSets } from "./workoutStats";
+import { countExercises, estimateWorkoutMinutes } from "./workoutStats";
 import { estimate1RM } from "./AppContext";
 
 const REST_CATEGORIES = new Set(["Warm-up", "Cool-down"]);

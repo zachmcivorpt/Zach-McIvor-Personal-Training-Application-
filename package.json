@@ -12,12 +12,9 @@
     "test:rules": "firebase emulators:exec --only firestore \"vitest run src/lib/firestoreRules.rules.test.js\""
   },
   "dependencies": {
-    "barcode-detector": "^3.2.2",
     "firebase": "^12.18.0",
     "firebase-admin": "^12.7.0",
-    "html5-qrcode": "^2.3.8",
     "lucide-react": "^1.39.0",
-    "mediabunny": "1.62.1",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-router-dom": "^7.18.3",

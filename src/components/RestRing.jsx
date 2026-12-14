@@ -1,11 +1,3 @@
-// #328 (owner, 2026-11-27): ONE rest timer for the coached client and Train
-// Solo — Train Solo's lit blue ring (Skip · time · +15s), a small floating
-// pill at the bottom on clear frosted glass in both light and dark mode
-// (owner: "smaller and more glass morphism"): a very see-through fill, a
-// bright specular sheen, a lit rim, a soft wide shadow, `blur(36px)
-// saturate(200%)` + `-webkit-`. Purely prop-driven: the same timer and
-// callbacks each screen already had (`addRest15`, Skip).
-import React from "react";
 import { MEASURE_BLUE } from "../theme";
 
 export function restGlass(dark) {
