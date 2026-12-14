@@ -20,7 +20,8 @@ permanently discontinued (#375). Don't describe install as browser-only
 - **Never touch Train Solo to change coaching or admin code.** `client/ClientApp.jsx` and `lib/AppContext.jsx` stay only for the parts Train Solo imports (exercise / progress sheets; `programPhases`, `estimate1RM`, `getPreviousSets`, `getBestEverStats`). Shared files (`components/`, `lib/`, `theme.js`, `index.html`, `index.css`) are edited only where provably not on Train Solo's path.
 - **Removal status (2026-12-14)**: DONE. Stage 1 (routing + admin) and stage 2 (owner-approved): the coach / client code is deleted; `client/ClientApp.jsx` and `lib/AppContext.jsx` keep only what Train Solo / admin import (pruned by declaration-level reachability). `functions/index.js` exports only Train Solo's 17 functions; `api/` and `api-lib/` are gone; firestore.rules / storage.rules keep only Train Solo, admin (`isAdmin()`, same "coach" role check) and the shared library — `users/` is read-only from apps; Coaching collections and chat / video storage have no rule (closed). Firestore and Storage DATA was not deleted. Merging to main deletes the removed Cloud Functions from Firebase (`--force` deploy) and deploys the rules.
 - **Push tokens**: only Train Solo's (`soloUsers/{uid}.fcmTokens`); `nativeBridge.js` no longer saves a token to `users/`.
-- **Open owner decisions**: the start screen's chooser still shows a "Coaching" button (a Train Solo screen, left untouched; it opens Train Solo's sign-in) — remove only with the owner's OK. The Apple Watch app (`ios/ApexWatch/`, coached-only) stays until the owner schedules a native build.
+- **Start screen chooser** (#378, owner 2026-12-14): the "Coaching" button is gone; the chooser is Train Solo (→ sign-up) and Log in (→ Train Solo's sign-in). Never add a Coaching button back.
+- **Open owner decisions**: the Apple Watch app (`ios/ApexWatch/`, coached-only) stays until the owner schedules a native build.
 
 ## Visual design conventions
 

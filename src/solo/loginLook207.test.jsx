@@ -40,14 +40,23 @@ describe("login area (#207)", () => {
     expect(screen.queryByText("Coaching")).toBeNull();
     fireEvent.click(screen.getByLabelText("Get started"));
     expect(screen.getByTestId("where").textContent).toBe("/start?step=choose");
-    expect(screen.getByText("Coaching")).toBeTruthy();
     expect(screen.getByText("Train Solo")).toBeTruthy();
+    expect(screen.getByText("Log in")).toBeTruthy();
+  });
+
+  it("the chooser has no Coaching button (#378): Train Solo signs up, Log in signs in", () => {
+    render(tree("/start?step=choose"));
+    expect(screen.queryByText("Coaching")).toBeNull();
+    expect(screen.queryByText("Train with your coach")).toBeNull();
+    expect(screen.getByText("Train Solo").closest("a").getAttribute("href")).toBe("/solo/register");
+    fireEvent.click(screen.getByText("Log in"));
+    expect(screen.getByTestId("where").textContent).toBe("/solo/login");
   });
 
   it("Train Solo's log-in Back returns to the chooser, not the first page", () => {
     render(tree("/solo/login"));
     fireEvent.click(screen.getByText("Back"));
     expect(screen.getByTestId("where").textContent).toBe("/start?step=choose");
-    expect(screen.getByText("Coaching")).toBeTruthy();
+    expect(screen.getByText("Train Solo")).toBeTruthy();
   });
 });

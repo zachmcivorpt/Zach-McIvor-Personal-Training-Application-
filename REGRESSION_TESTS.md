@@ -4541,6 +4541,13 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Fix**: `WorkoutEditor.jsx` adds the exercise on a quick mouse press-and-release itself and drops a duplicate click; its close button is named "Close". `AdminUI.jsx` `Menu` is drawn on `<body>` at its button's place and follows it on scroll (the old version closed on any scroll). Each legacy sheet now matches the page: a dark sheet is turned light on White, a light sheet (e.g. Add Exercise) dark on Black, and the dimmed backdrop is never inverted (`index.css`).
 - **Tests**: `adminButtons377.test.jsx` covers a mouse click on a card (added once and saved, no second copy if the button also gets the click), a touch tap, the named Close, the menu opening on `<body>` outside the card with working items, and closing on outside taps only. With the old files, 3 of its 5 cases fail. Full suite: 134 files / 957 tests pass; build, oxlint and the import check pass. Browser click-through (mock data, every nav item, Overview link, studio step, phase / workout menu item, dialog, cover upload, publish / unpublish, grid filter / search / new / delete, categories, branding, subscriptions, exercises, theme, sign out): 72 / 72 pass at 1440 px and at 390 px, with no page errors.
 
+### 378. Start screen: Coaching button removed (owner, 2026-12-14)
+
+- **Problem**: the start screen's chooser still offered "Coaching — Train with your coach" after coaching was discontinued (#375); it only led to Train Solo's sign-in.
+- **Change**: `src/solo/StartScreen.jsx` chooser is now "Train Solo — Train independently, on your own program" (→ `/solo/register`, the brighter glass) and "Log in — Already a member" (→ `/solo/login`), so existing members still have a one-tap way in. First page, logo, glass and Back behaviour are unchanged.
+- **Tests**: `loginLook207.test.jsx` checks the chooser has no Coaching text, Train Solo goes to sign-up and Log in to `/solo/login` (fails on the old chooser, which showed Coaching); `startChooser208.test.js` checks both glass buttons are there. Real dev server in Chromium at iPad size: the chooser shows Train Solo and Log in.
+- **Manual**: on the iPad / iPhone app, open the start screen → arrow → Log in opens sign-in; Train Solo opens sign-up.
+
 ## What still requires manual testing
 
 - **Admin console and coaching removal** (#375): see #375's Manual line.

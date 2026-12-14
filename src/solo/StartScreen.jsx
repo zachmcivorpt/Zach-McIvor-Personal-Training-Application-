@@ -9,11 +9,11 @@ import { EchoHeading, GlowLogo, LitLogo, START_CHOOSER } from "../components/Log
 // The unauthenticated landing screen — see App.jsx's RootRedirect.
 // #207 (owner 2026-11-08): a first page (glowing APEX mark, "Train solo.
 // Train smarter." with its faded echo, page dots, ring arrow) comes before
-// the Coaching / Train Solo chooser. The arrow opens the chooser at
-// /start?step=choose, which is where every log-in screen's Back returns.
-// Coaching's path from here is still just a link to /login; this file owns
-// no Coaching behavior at all. The coach's login background (Design
-// Settings) still shows behind both when one is set.
+// the chooser. The arrow opens the chooser at /start?step=choose, which is
+// where every log-in screen's Back returns. #378 (owner 2026-12-14): the
+// Coaching button is gone (coaching is discontinued, #375); the chooser is
+// Train Solo (sign up) and Log in (existing members). The login background
+// (Design Settings) still shows behind both when one is set.
 export default function StartScreen() {
   const appDesign = useSoloLoginBackground();
   const [params] = useSearchParams();
@@ -54,7 +54,7 @@ function FirstPage({ appDesign }) {
 }
 
 // The chooser's two buttons are frosted glass (#208, owner): see-through
-// fill, hairline border, a lit top edge; Coaching a little brighter.
+// fill, hairline border, a lit top edge; Train Solo a little brighter.
 const GLASS = {
   background: "linear-gradient(180deg, rgba(255,255,255,0.10), rgba(255,255,255,0.04))",
   border: "1px solid rgba(255,255,255,0.16)",
@@ -77,27 +77,27 @@ function Chooser({ appDesign }) {
 
       <div className="flex flex-col gap-4 w-full max-w-sm mx-auto pb-4">
         <Link
-          to="/login"
-          className="block text-white font-bold py-4 rounded-2xl text-center backdrop-blur-xl active:scale-[0.98] transition-transform"
-          style={GLASS_STRONG}
-          data-testid="choose-coaching"
-        >
-          <span className="flex items-center justify-center gap-2">
-            Coaching <ChevronRight size={18} />
-          </span>
-          <span className="block text-white/60 text-xs font-medium mt-1">Train with your coach</span>
-        </Link>
-
-        <Link
           to="/solo/register"
           className="block text-white font-bold py-4 rounded-2xl text-center backdrop-blur-xl active:scale-[0.98] transition-transform"
-          style={GLASS}
+          style={GLASS_STRONG}
           data-testid="choose-solo"
         >
           <span className="flex items-center justify-center gap-2">
             Train Solo <ChevronRight size={18} />
           </span>
-          <span className="block text-white/50 text-xs font-medium mt-1">Train independently, on your own program</span>
+          <span className="block text-white/60 text-xs font-medium mt-1">Train independently, on your own program</span>
+        </Link>
+
+        <Link
+          to="/solo/login"
+          className="block text-white font-bold py-4 rounded-2xl text-center backdrop-blur-xl active:scale-[0.98] transition-transform"
+          style={GLASS}
+          data-testid="choose-login"
+        >
+          <span className="flex items-center justify-center gap-2">
+            Log in <ChevronRight size={18} />
+          </span>
+          <span className="block text-white/50 text-xs font-medium mt-1">Already a member</span>
         </Link>
       </div>
     </SoloBackgroundFrame>
