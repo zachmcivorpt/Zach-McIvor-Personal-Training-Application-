@@ -3,7 +3,7 @@
 // App routing after #375 (coach and client apps removed): signed-out
 // visitors land on /start, a Train Solo member's phone goes straight to
 // Train Solo, Train Solo's own routes are reachable, and the admin console
-// lives only at /admin. Renders the real Routed() tree at different
+// lives only at a secret address (#376). Renders the real Routed() tree at different
 // starting paths and asserts on which screen actually lands.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -65,9 +65,10 @@ describe("App routing — Train Solo routes are reachable and isolated", () => {
 });
 
 describe("App routing — admin console (#375)", () => {
-  it("/admin renders the admin console's own tree", async () => {
+  it("/admin no longer opens the admin console (#376: secret address only)", async () => {
     renderAt("/admin");
-    expect(await screen.findByText("ADMIN_APP")).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText("ADMIN_APP")).toBe(null);
   });
 
   it("Train Solo's start screen never links to the admin console", async () => {

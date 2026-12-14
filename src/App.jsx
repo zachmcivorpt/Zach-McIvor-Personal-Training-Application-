@@ -1,15 +1,16 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { Logo } from "./components/ui";
 import { CLIENT_DARK_BG } from "./theme";
 import LegalPage from "./legal/LegalPage";
 import StartScreen from "./solo/StartScreen";
 import SoloLaunchScreen from "./solo/SoloLaunchScreen";
+import { adminPathCandidate, isAdminPath } from "./admin/adminPath";
 
 // SoloRoutes (Train Solo — its own SoloAppProvider/Firebase session, see
 // src/lib/SoloAppContext.jsx) is lazy so the start screen opens without it.
 // The admin console (#375) is lazy too: no Train Solo member ever downloads
-// its code.
+// its code. It lives only at a secret address (#376, src/admin/adminPath.js).
 const loadSoloRoutes = () => import("./solo/SoloRoutes");
 const SoloRoutes = lazy(loadSoloRoutes);
 const AdminApp = lazy(() => import("./admin/AdminApp"));
@@ -54,6 +55,33 @@ function RootRedirect() {
   return soloSignedInOnThisPhone() ? <ToSolo /> : <Navigate to="/start" replace />;
 }
 
+// Every address no route claims (#376). Only the secret admin address —
+// checked by its hash, never by name — opens the admin console; anything
+// else (including /admin) goes where an unknown page always has.
+function UnknownPath() {
+  const { pathname } = useLocation();
+  const candidate = adminPathCandidate(pathname);
+  const [checked, setChecked] = useState({ pathname: null, admin: false });
+  useEffect(() => {
+    if (!candidate) return undefined;
+    let live = true;
+    isAdminPath(pathname).then((admin) => live && setChecked({ pathname, admin }));
+    return () => {
+      live = false;
+    };
+  }, [pathname, candidate]);
+  if (!candidate) return <RootRedirect />;
+  // A moment while the address is checked: the normal launch screen, so a
+  // wrong guess looks like any other page.
+  if (checked.pathname !== pathname) return <SoloLaunchScreen />;
+  if (!checked.admin) return <RootRedirect />;
+  return (
+    <Suspense fallback={<AdminLoadingScreen />}>
+      <AdminApp />
+    </Suspense>
+  );
+}
+
 // The iOS App Store build (ios/ApexCoach/ViewController.swift) wraps this
 // whole app in a bare WKWebView pinned below the safe area — the strip
 // above it (status bar + notch) is that view's own background colour, which
@@ -74,9 +102,9 @@ export function NativeStatusBarSync() {
     if (location.pathname.startsWith("/solo")) return;
     // The full-bleed photo screen gets a dark strip, so an App Store build
     // without the edge-to-edge frame shows black above the photo, not white.
-    // The admin console (#375) is dark too.
+    // The admin console paints its own dark strip (AdminApp, #376).
     const fullBleed = location.pathname === "/start";
-    const dark = fullBleed || location.pathname.startsWith("/admin");
+    const dark = fullBleed;
     try {
       window.webkit?.messageHandlers?.apexTheme?.postMessage({ dark, edgeToEdge: fullBleed });
     } catch {}
@@ -110,16 +138,8 @@ export function Routed() {
             </Suspense>
           }
         />
-        <Route
-          path="/admin/*"
-          element={
-            <Suspense fallback={<AdminLoadingScreen />}>
-              <AdminApp />
-            </Suspense>
-          }
-        />
         <Route path="/" element={<RootRedirect />} />
-        <Route path="*" element={<RootRedirect />} />
+        <Route path="*" element={<UnknownPath />} />
       </Routes>
     </>
   );

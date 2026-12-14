@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 //
 // #375: the coach and client apps are gone; the owner keeps a separate
-// admin console at /admin for Train Solo programs. Only an admin account
+// admin console for Train Solo programs, at a secret address only (#376 —
+// here a test address; the real one exists only as a hash in adminPath.js). Only an admin account
 // (users/{uid}.role, server-set) gets in; anyone else who signs in there is
 // signed straight back out. Old coach / client / activation paths lead to
 // the start screen, never into the admin console.
@@ -46,6 +47,14 @@ vi.mock("./AdminTrainSolo", () => ({ default: () => <p>ADMIN_TRAIN_SOLO</p> }));
 vi.mock("./AdminExercises", () => ({ default: () => <p>ADMIN_EXERCISES</p> }));
 vi.mock("../solo/SoloRoutes", () => ({ default: () => <p>SOLO_ROUTES</p> }));
 
+const ADMIN = "/testadminaddress0000000001";
+vi.mock("./adminPath", async (importOriginal) => {
+  const real = await importOriginal();
+  const { createHash } = await import("node:crypto");
+  const hash = createHash("sha256").update("testadminaddress0000000001").digest("hex");
+  return { ...real, ADMIN_PATH_HASH: hash, isAdminPath: (p) => real.isAdminPath(p, hash) };
+});
+
 function Where() {
   return <p data-testid="where">{useLocation().pathname}</p>;
 }
@@ -76,16 +85,16 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("admin console access (#375)", () => {
-  it("signed out: /admin shows the admin sign-in, not the console", async () => {
-    await renderAt("/admin");
+  it("signed out: the secret address shows the admin sign-in, not the console, and stays put", async () => {
+    await renderAt(ADMIN);
     await signInAs(null);
     expect(await screen.findByTestId("admin-login")).toBeTruthy();
-    expect(screen.getByTestId("where").textContent).toBe("/admin/login");
+    expect(screen.getByTestId("where").textContent).toBe(ADMIN);
     expect(screen.queryByText("ADMIN_TRAIN_SOLO")).toBe(null);
   });
 
   it("a non-admin account (e.g. a Train Solo member or former client) is signed back out", async () => {
-    await renderAt("/admin/login");
+    await renderAt(ADMIN);
     await signInAs(null);
     fb.profile = { role: "client" };
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "member@example.com" } });
@@ -97,7 +106,7 @@ describe("admin console access (#375)", () => {
   });
 
   it("an account with no users doc at all is refused too", async () => {
-    await renderAt("/admin/login");
+    await renderAt(ADMIN);
     await signInAs(null);
     fb.profile = null;
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "x@example.com" } });
@@ -109,7 +118,7 @@ describe("admin console access (#375)", () => {
 
   it("the admin account gets the console: Train Solo programs and the exercise library, nothing else", async () => {
     fb.profile = { role: "coach", name: "Owner" };
-    await renderAt("/admin");
+    await renderAt(ADMIN);
     await signInAs("u1");
     expect(await screen.findByTestId("admin-shell")).toBeTruthy();
     expect(screen.getByText("ADMIN_TRAIN_SOLO")).toBeTruthy();
@@ -120,10 +129,38 @@ describe("admin console access (#375)", () => {
 
   it("signing out from the console returns to the admin sign-in", async () => {
     fb.profile = { role: "coach" };
-    await renderAt("/admin");
+    await renderAt(ADMIN);
     await signInAs("u1");
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
-    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/admin/login"));
+    expect(await screen.findByTestId("admin-login")).toBeTruthy();
+    expect(screen.getByTestId("where").textContent).toBe(ADMIN);
+  });
+});
+
+describe("the admin console is hidden (#376)", () => {
+  for (const path of ["/admin", "/admin/login", "/administrator", "/testadminaddress0000000002", "/testadminaddress0000000001/extra"]) {
+    it(`${path} is an ordinary unknown page: start screen, no admin sign-in`, async () => {
+      await renderAt(path);
+      await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/start"));
+      expect(screen.queryByTestId("admin-login")).toBe(null);
+    });
+  }
+
+  it("the admin page asks search engines not to list it", async () => {
+    await renderAt(ADMIN);
+    await signInAs(null);
+    await screen.findByTestId("admin-login");
+    expect(document.querySelector('meta[name="robots"]')?.getAttribute("content")).toMatch(/noindex/);
+  });
+
+  it("the admin page paints the iPhone strip dark itself", async () => {
+    const postMessage = vi.fn();
+    window.webkit = { messageHandlers: { apexTheme: { postMessage } } };
+    await renderAt(ADMIN);
+    await signInAs(null);
+    await screen.findByTestId("admin-login");
+    expect(postMessage).toHaveBeenLastCalledWith({ dark: true, edgeToEdge: false });
+    delete window.webkit;
   });
 });
 

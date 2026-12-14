@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { useEffect, useState } from "react";
 import { Dumbbell, LogOut, Mountain } from "lucide-react";
 import { Logo, Toast, Field, TextInput, PrimaryButton, CardSurfaceContext } from "../components/ui";
 import { CLIENT_DARK_BG } from "../theme";
@@ -10,17 +9,40 @@ import AdminExercises from "./AdminExercises";
 
 // The APEX admin console (#375): the owner's own, separate login for
 // creating, editing, organising and publishing Train Solo programs.
-// Reached only at /admin — no Train Solo screen links here — and every
-// write it makes is refused by firestore.rules for anyone but an admin.
+// Reached only at its secret address (#376, adminPath.js) — no Train Solo
+// screen links here — and every write it makes is refused by firestore.rules
+// for anyone but an admin. Sign-in and the console share that one address, so
+// the address bar never shows anything but it.
 export default function AdminApp() {
+  useAdminPageChrome();
   return (
     <AdminProvider>
-      <Routes>
-        <Route path="login" element={<AdminLoginRoute />} />
-        <Route path="*" element={<RequireAdmin />} />
-      </Routes>
+      <AdminGate />
     </AdminProvider>
   );
+}
+
+// Dark iPhone strip and theme colour, and keep search engines off the page.
+function useAdminPageChrome() {
+  useEffect(() => {
+    try {
+      window.webkit?.messageHandlers?.apexTheme?.postMessage({ dark: true, edgeToEdge: false });
+    } catch {}
+    const theme = document.querySelector('meta[name="theme-color"]');
+    const before = theme?.getAttribute("content");
+    theme?.setAttribute("content", "#090909");
+    const robots = document.createElement("meta");
+    robots.name = "robots";
+    robots.content = "noindex, nofollow";
+    document.head.appendChild(robots);
+    const title = document.title;
+    document.title = "APEX";
+    return () => {
+      robots.remove();
+      document.title = title;
+      if (theme && before != null) theme.setAttribute("content", before);
+    };
+  }, []);
 }
 
 function Splash() {
@@ -33,18 +55,10 @@ function Splash() {
   );
 }
 
-function RequireAdmin() {
+function AdminGate() {
   const { sessionLoading, isAdmin } = useAdmin();
   if (sessionLoading) return <Splash />;
-  if (!isAdmin) return <Navigate to="/admin/login" replace />;
-  return <AdminShell />;
-}
-
-function AdminLoginRoute() {
-  const { sessionLoading, isAdmin } = useAdmin();
-  if (sessionLoading) return <Splash />;
-  if (isAdmin) return <Navigate to="/admin" replace />;
-  return <AdminLogin />;
+  return isAdmin ? <AdminShell /> : <AdminLogin />;
 }
 
 export function AdminLogin() {

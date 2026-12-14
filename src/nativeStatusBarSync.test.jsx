@@ -32,11 +32,6 @@ describe("NativeStatusBarSync", () => {
     expect(renderAt("/start")).toHaveBeenCalledWith({ dark: true, edgeToEdge: true });
   });
 
-  it("the admin console (#375) gets a dark strip, pinned below the safe area", () => {
-    document.head.innerHTML = '<meta name="theme-color" content="#FFFFFF">';
-    expect(renderAt("/admin")).toHaveBeenCalledWith({ dark: true, edgeToEdge: false });
-    expect(document.querySelector('meta[name="theme-color"]').getAttribute("content")).toBe("#090909");
-  });
 
   it("legal pages get a light strip", () => {
     expect(renderAt("/legal/privacy-policy")).toHaveBeenCalledWith({ dark: false, edgeToEdge: false });
