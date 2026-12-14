@@ -43,7 +43,13 @@ vi.mock("firebase/firestore", () => ({
   writeBatch: () => ({ update: vi.fn(), set: vi.fn(), commit: async () => {} }),
 }));
 vi.mock("firebase/functions", () => ({ httpsCallable: () => async () => ({ data: {} }) }));
-vi.mock("./AdminTrainSolo", () => ({ default: () => <p>ADMIN_TRAIN_SOLO</p> }));
+vi.mock("./AdminTrainSolo", () => ({
+  AdminSoloCategories: () => <p>ADMIN_CATEGORIES</p>,
+  AdminSoloBranding: () => <p>ADMIN_BRANDING</p>,
+  AdminSoloSubscriptions: () => <p>ADMIN_SUBSCRIPTIONS</p>,
+}));
+vi.mock("./ProgramStudio", () => ({ default: ({ openId }) => <p>ADMIN_PROGRAMS {openId || ""}</p> }));
+vi.mock("./AdminOverview", () => ({ default: ({ onOpenProgram }) => <button onClick={() => onOpenProgram("p1")}>ADMIN_OVERVIEW</button> }));
 vi.mock("./AdminExercises", () => ({ default: () => <p>ADMIN_EXERCISES</p> }));
 vi.mock("../solo/SoloRoutes", () => ({ default: () => <p>SOLO_ROUTES</p> }));
 
@@ -90,7 +96,7 @@ describe("admin console access (#375)", () => {
     await signInAs(null);
     expect(await screen.findByTestId("admin-login")).toBeTruthy();
     expect(screen.getByTestId("where").textContent).toBe(ADMIN);
-    expect(screen.queryByText("ADMIN_TRAIN_SOLO")).toBe(null);
+    expect(screen.queryByText("ADMIN_OVERVIEW")).toBe(null);
   });
 
   it("a non-admin account (e.g. a Train Solo member or former client) is signed back out", async () => {
@@ -116,22 +122,38 @@ describe("admin console access (#375)", () => {
     expect(fb.signOut).toHaveBeenCalled();
   });
 
-  it("the admin account gets the console: Train Solo programs and the exercise library, nothing else", async () => {
+  it("the admin account gets the console: Train Solo programs, their catalogue and the exercise library, nothing else", async () => {
     fb.profile = { role: "coach", name: "Owner" };
     await renderAt(ADMIN);
     await signInAs("u1");
     expect(await screen.findByTestId("admin-shell")).toBeTruthy();
-    expect(screen.getByText("ADMIN_TRAIN_SOLO")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Exercises/ }));
-    expect(screen.getByText("ADMIN_EXERCISES")).toBeTruthy();
-    for (const gone of [/Clients/, /Messages/, /Overview/, /Groups/, /Challenges/]) expect(screen.queryByRole("button", { name: gone })).toBe(null);
+    expect(screen.getByText("ADMIN_OVERVIEW")).toBeTruthy();
+    for (const [nav, page] of [
+      ["Programs", "ADMIN_PROGRAMS"],
+      ["Categories", "ADMIN_CATEGORIES"],
+      ["Exercises", "ADMIN_EXERCISES"],
+      ["Branding", "ADMIN_BRANDING"],
+      ["Subscriptions", "ADMIN_SUBSCRIPTIONS"],
+    ]) {
+      fireEvent.click(screen.getAllByRole("button", { name: nav })[0]);
+      expect(screen.getByText(new RegExp(page))).toBeTruthy();
+    }
+    for (const gone of [/Clients/, /Messages/, /Groups/, /Challenges/, /Check-ins/]) expect(screen.queryByRole("button", { name: gone })).toBe(null);
+  });
+
+  it("Overview opens a program straight in the program studio (#377)", async () => {
+    fb.profile = { role: "coach" };
+    await renderAt(ADMIN);
+    await signInAs("u1");
+    fireEvent.click(await screen.findByText("ADMIN_OVERVIEW"));
+    expect(screen.getByText("ADMIN_PROGRAMS p1")).toBeTruthy();
   });
 
   it("signing out from the console returns to the admin sign-in", async () => {
     fb.profile = { role: "coach" };
     await renderAt(ADMIN);
     await signInAs("u1");
-    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Sign out" }))[0]);
     expect(await screen.findByTestId("admin-login")).toBeTruthy();
     expect(screen.getByTestId("where").textContent).toBe(ADMIN);
   });
@@ -153,7 +175,7 @@ describe("the admin console is hidden (#376)", () => {
     expect(document.querySelector('meta[name="robots"]')?.getAttribute("content")).toMatch(/noindex/);
   });
 
-  it("the admin page paints the iPhone strip dark itself", async () => {
+  it("the admin page paints the iPhone strip in its own colour: Black by default", async () => {
     const postMessage = vi.fn();
     window.webkit = { messageHandlers: { apexTheme: { postMessage } } };
     await renderAt(ADMIN);
@@ -161,6 +183,35 @@ describe("the admin console is hidden (#376)", () => {
     await screen.findByTestId("admin-login");
     expect(postMessage).toHaveBeenLastCalledWith({ dark: true, edgeToEdge: false });
     delete window.webkit;
+  });
+});
+
+describe("Black / White (#377)", () => {
+  it("White is picked on the sign-in or in the console, kept on the device, and drives the strip", async () => {
+    const postMessage = vi.fn();
+    window.webkit = { messageHandlers: { apexTheme: { postMessage } } };
+    fb.profile = { role: "coach" };
+    await renderAt(ADMIN);
+    await signInAs("u1");
+    await screen.findByTestId("admin-shell");
+    expect(document.documentElement.classList.contains("admin-dark")).toBe(true);
+    fireEvent.click(screen.getAllByRole("tab", { name: /White/ })[0]);
+    expect(localStorage.getItem("apexAdminTheme")).toBe("light");
+    expect(document.documentElement.classList.contains("admin-light")).toBe(true);
+    expect(document.documentElement.classList.contains("admin-dark")).toBe(false);
+    expect(postMessage).toHaveBeenLastCalledWith({ dark: false, edgeToEdge: false });
+    delete window.webkit;
+  });
+
+  it("a saved White opens White, and leaving the console takes the admin classes off the page", async () => {
+    localStorage.setItem("apexAdminTheme", "light");
+    await renderAt(ADMIN);
+    await signInAs(null);
+    await screen.findByTestId("admin-login");
+    expect(document.documentElement.classList.contains("admin-light")).toBe(true);
+    cleanup();
+    expect(document.documentElement.classList.contains("admin-light")).toBe(false);
+    expect(document.documentElement.classList.contains("admin-dark")).toBe(false);
   });
 });
 

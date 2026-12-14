@@ -666,7 +666,7 @@ export default function WorkoutEditor({ open, day, exercises, onClose, onSave, s
 
   return (
     <FullScreenOverlay>
-    <div className="fixed inset-0 z-[95] bg-white flex flex-col">
+    <div data-admin-editor="" className="fixed inset-0 z-[95] bg-white flex flex-col">
       {/* top bar */}
       <div className="flex items-center justify-between px-4 md:px-6 py-3.5 border-b border-black/8 shrink-0 gap-2">
         <div className="flex items-center gap-2 md:gap-3 min-w-0 flex-1">
