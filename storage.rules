@@ -2,104 +2,30 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    match /messageVideos/{clientId}/{fileName} {
-      // #354: only that client and the coach (was: any signed-in
-      // account, Train Solo members included, could read or list another
-      // client's chat files). Download URLs carry their own token, so the
-      // chat's players are unaffected.
-      allow read: if request.auth != null &&
-        (request.auth.uid == clientId ||
-         firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == "coach");
-      allow write: if request.auth != null &&
-        (request.auth.uid == clientId ||
-         firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == "coach") &&
-        request.resource.size < 200 * 1024 * 1024 &&
-        request.resource.contentType.matches('video/.*');
+    // Admin (#375): the owner's /admin account — users/{uid}.role "coach",
+    // set server-side only. Coaching's chat and video-feedback paths were
+    // removed with Coaching; with no rule, no app can read or write them.
+    function isAdmin() {
+      return request.auth != null &&
+        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == "coach";
     }
-    match /messageDocs/{clientId}/{fileName} {
-      // #354: only that client and the coach (was: any signed-in
-      // account, Train Solo members included, could read or list another
-      // client's chat files). Download URLs carry their own token, so the
-      // chat's players are unaffected.
-      allow read: if request.auth != null &&
-        (request.auth.uid == clientId ||
-         firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == "coach");
-      allow write: if request.auth != null &&
-        (request.auth.uid == clientId ||
-         firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == "coach") &&
-        request.resource.size < 20 * 1024 * 1024 &&
-        request.resource.contentType == 'application/pdf';
-    }
-    match /messageAudio/{clientId}/{fileName} {
-      // Voice notes in chat — same who-can-write as the other message
-      // attachments, audio only, 20MB cap (a 2-minute note is ~1–2MB).
-      // #354: only that client and the coach (was: any signed-in
-      // account, Train Solo members included, could read or list another
-      // client's chat files). Download URLs carry their own token, so the
-      // chat's players are unaffected.
-      allow read: if request.auth != null &&
-        (request.auth.uid == clientId ||
-         firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == "coach");
-      allow write: if request.auth != null &&
-        (request.auth.uid == clientId ||
-         firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == "coach") &&
-        request.resource.size < 20 * 1024 * 1024 &&
-        request.resource.contentType.matches('audio/.*');
-    }
-    match /messageImages/{clientId}/{fileName} {
-      // #354: only that client and the coach (was: any signed-in
-      // account, Train Solo members included, could read or list another
-      // client's chat files). Download URLs carry their own token, so the
-      // chat's players are unaffected.
-      allow read: if request.auth != null &&
-        (request.auth.uid == clientId ||
-         firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == "coach");
-      allow write: if request.auth != null &&
-        (request.auth.uid == clientId ||
-         firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == "coach") &&
-        request.resource.size < 10 * 1024 * 1024 &&
-        request.resource.contentType.matches('image/.*');
-    }
+
     match /design/{fileName} {
       // The login background (photo OR a short video) and the app logo —
-      // anyone can READ (the login screen loads the background before
-      // anyone signs in), only the coach can write. A background video
-      // gets a bigger cap than a still image/the logo, since it's still
-      // one file autoplaying on every visit rather than a message
-      // attachment someone deliberately opens.
+      // anyone can READ (Train Solo's sign-in screens load the background
+      // before anyone signs in), only the admin can write.
       allow read: if true;
-      allow write: if request.auth != null &&
-        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == "coach" &&
+      allow write: if isAdmin() &&
         (
           (request.resource.contentType.matches('image/.*') && request.resource.size < 8 * 1024 * 1024) ||
           (request.resource.contentType.matches('video/.*') && request.resource.size < 25 * 1024 * 1024)
         );
     }
-    match /coachVideoFeedback/{clientId}/{fileName} {
-      // Coach video feedback (#219): only the finished video and its
-      // thumbnail, uploaded on Publish. Readable by that one client and the
-      // coach only (not every signed-in account, unlike chat attachments);
-      // only the coach can upload, replace or delete. The video cap matches
-      // MAX_FEEDBACK_VIDEO_BYTES in src/lib/storage.js.
-      allow read: if request.auth != null &&
-        (request.auth.uid == clientId ||
-         firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == "coach");
-      allow create, update: if request.auth != null &&
-        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == "coach" &&
-        (
-          (request.resource.contentType.matches('video/.*') && request.resource.size < 600 * 1024 * 1024) ||
-          (request.resource.contentType.matches('image/.*') && request.resource.size < 8 * 1024 * 1024)
-        );
-      allow delete: if request.auth != null &&
-        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == "coach";
-    }
     match /soloProgramArt/{fileName} {
       // Train Solo program cover artwork — public read (the catalogue
-      // loads it pre-login), coach-only write. Same shape and size cap as
-      // the design/ image rule above.
+      // loads it pre-login), admin-only write. Same size cap as design/.
       allow read: if true;
-      allow write: if request.auth != null &&
-        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == "coach" &&
+      allow write: if isAdmin() &&
         request.resource.contentType.matches('image/.*') && request.resource.size < 8 * 1024 * 1024;
     }
   }

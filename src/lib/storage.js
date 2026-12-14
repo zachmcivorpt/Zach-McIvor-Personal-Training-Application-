@@ -3,22 +3,11 @@
 // PDF and profile photos stay base64 since they're capped small; a
 // form-check video or a real client-facing PDF is routinely too big for
 // Firestore's 1MB-per-document limit).
-import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from "firebase/storage";
+import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { storage } from "./firebase";
-import { maybeCompressVideo, ensureFastStart } from "./videoCompress";
-import { compressImageFile } from "./image";
 
-const MAX_VIDEO_BYTES = 200 * 1024 * 1024; // 200MB uploaded — a compressed 2-minute clip is ~30MB
-const MAX_PDF_BYTES = 20 * 1024 * 1024; // 20MB
-const MAX_MESSAGE_IMAGE_BYTES = 10 * 1024 * 1024; // 10MB
-const MAX_DESIGN_IMAGE_BYTES = 8 * 1024 * 1024; // 8MB
-// A background video autoplays for every single visitor on every visit to
-// the login screen — capped well below the message-video limit so it
-// doesn't turn "sign in" into a slow, data-heavy download on someone's
-// phone. 25MB is still generous for a short, muted, looping clip.
-const MAX_LOGIN_BG_VIDEO_BYTES = 25 * 1024 * 1024; // 25MB
-const DESIGN_CACHE = { cacheControl: "public, max-age=31536000, immutable" };
-
+// 10MB
+const MAX_DESIGN_IMAGE_BYTES = 8 * 1024 * 1024; 
 // Firebase's own error text for the two most common setup gaps ("storage/
 // unknown" and "storage/unauthorized") is a cryptic server-response dump
 // that gives a client no idea what actually went wrong or what to do about
@@ -94,126 +83,6 @@ function uploadToPath(path, file, type, kind, onProgress, metadata) {
   });
 }
 
-// Uploads a video to messageVideos/{clientId}/... and resolves with an
-// attachment object ready to pass straight into sendMessage(). onProgress
-// is called with a 0..1 fraction as the upload streams.
-export async function uploadMessageVideo(clientId, file, onProgress) {
-  if (!file.type.startsWith("video/")) {
-    throw new Error("Please choose a video file.");
-  }
-  // Large phone-camera clips get downscaled/recompressed client-side first
-  // so there are fewer bytes to actually push over the network — the real
-  // lever on upload time. Falls straight back to the original file if
-  // compression isn't applicable or fails for any reason. The size limit
-  // applies to what's uploaded, so a long clip that compresses under it
-  // (a 2-minute iPhone clip is often 300MB+ before) still goes.
-  let upload = await maybeCompressVideo(file, onProgress);
-  const compressed = upload !== file;
-  // Not re-encoded: put the index at the front so it plays straight away
-  // instead of after a full download (#129).
-  if (!compressed) upload = await ensureFastStart(upload);
-  if (upload.size > MAX_VIDEO_BYTES) {
-    throw new Error(`That video is ${(upload.size / 1024 / 1024).toFixed(0)}MB — please keep it under ${MAX_VIDEO_BYTES / 1024 / 1024}MB.`);
-  }
-  return uploadToPath(
-    `messageVideos/${clientId}/${Date.now()}_${upload.name}`,
-    upload,
-    "video",
-    "Video",
-    (frac) => onProgress?.(compressed ? 0.3 + frac * 0.7 : frac),
-    // Each upload has its own path and never changes, so phones and
-    // browsers may keep it: watching it again doesn't download it again.
-    { contentType: upload.type || "video/mp4", cacheControl: "public, max-age=31536000, immutable" }
-  );
-}
-
-// A recorded voice note (src/lib/voiceNote.js) — Safari records audio/mp4,
-// Chrome audio/webm. The attachment carries its length for the player.
-const MAX_AUDIO_BYTES = 20 * 1024 * 1024; // 20MB — a 2-minute note is well under 2MB
-export async function uploadMessageAudio(clientId, blob, durationSec, onProgress) {
-  const type = (blob?.type || "").split(";")[0];
-  if (!type.startsWith("audio/")) throw new Error("That recording couldn't be saved — please try again.");
-  if (blob.size > MAX_AUDIO_BYTES) throw new Error("That voice note is too long — please keep it under 2 minutes.");
-  const ext = type === "audio/webm" ? "webm" : "m4a";
-  const attachment = await uploadToPath(`messageAudio/${clientId}/${Date.now()}_voice.${ext}`, blob, "audio", "Voice note", onProgress, { contentType: type });
-  return { ...attachment, name: "Voice note", durationSec: Math.max(1, Math.round(durationSec || 0)) };
-}
-
-// A photo attached to a regular message (a meal, an injury, gym setup,
-// etc.) — same reasoning as video/PDF: a real Storage upload rather than
-// base64 so it isn't squeezed by Firestore's 1MB document cap.
-export async function uploadMessageImage(clientId, file, onProgress) {
-  if (!file.type.startsWith("image/")) {
-    throw new Error("Please choose an image file.");
-  }
-  if (file.size > MAX_MESSAGE_IMAGE_BYTES) {
-    throw new Error(`That image is ${(file.size / 1024 / 1024).toFixed(1)}MB — please keep it under ${MAX_MESSAGE_IMAGE_BYTES / 1024 / 1024}MB.`);
-  }
-  // Downscaled client-side first, same reasoning as the video path below —
-  // fewer bytes to push over the network is the real lever on both upload
-  // time (sender) and every later download time (recipient opening the
-  // thread), and a chat photo never needs more than ~1600px wide anyway.
-  const upload = await compressImageFile(file);
-  return uploadToPath(`messageImages/${clientId}/${Date.now()}_${upload.name}`, upload, "image", "Image", onProgress);
-}
-
-// Same idea for a PDF attached to a regular message (a program summary, an
-// invoice, a form, etc.) — unlike the welcome-message PDF this isn't capped
-// at ~650KB, since it goes through real Storage rather than sitting inline
-// in a Firestore document.
-export function uploadMessagePdf(clientId, file, onProgress) {
-  if (file.type !== "application/pdf") {
-    return Promise.reject(new Error("Please choose a PDF file."));
-  }
-  if (file.size > MAX_PDF_BYTES) {
-    return Promise.reject(
-      new Error(`That PDF is ${(file.size / 1024 / 1024).toFixed(1)}MB — please keep it under ${MAX_PDF_BYTES / 1024 / 1024}MB.`)
-    );
-  }
-  return uploadToPath(`messageDocs/${clientId}/${Date.now()}_${file.name}`, file, "pdf", "PDF", onProgress);
-}
-
-// Coach-only branding images (login background photo, app logo) — a real
-// object upload rather than base64 in Firestore, since a photographic
-// background in particular is routinely well over what fits comfortably in
-// a Firestore document. `kind` is just a filename prefix ("login-bg" /
-// "logo") so the two don't collide in the design/ folder.
-export function uploadDesignImage(kind, file, onProgress) {
-  if (!file.type.startsWith("image/")) {
-    return Promise.reject(new Error("Please choose an image file."));
-  }
-  if (file.size > MAX_DESIGN_IMAGE_BYTES) {
-    return Promise.reject(
-      new Error(`That image is ${(file.size / 1024 / 1024).toFixed(1)}MB — please keep it under ${MAX_DESIGN_IMAGE_BYTES / 1024 / 1024}MB.`)
-    );
-  }
-  // Every design upload gets its own timestamped path, so it can be cached
-  // on the device for good instead of Storage's default of re-checking on
-  // every launch (what made the logo appear a couple of seconds late).
-  return uploadToPath(`design/${kind}_${Date.now()}_${file.name}`, file, "image", "Image", onProgress, DESIGN_CACHE);
-}
-
-// The login background specifically also accepts a short video (autoplayed
-// muted + looped behind the sign-in form) — a separate, tighter size cap
-// than a still image, since it downloads on every visit.
-export function uploadLoginBackground(file, onProgress) {
-  const isVideo = file.type.startsWith("video/");
-  const isImage = file.type.startsWith("image/");
-  if (!isVideo && !isImage) {
-    return Promise.reject(new Error("Please choose an image or video file."));
-  }
-  if (isVideo && file.size > MAX_LOGIN_BG_VIDEO_BYTES) {
-    return Promise.reject(
-      new Error(`That video is ${(file.size / 1024 / 1024).toFixed(0)}MB — please keep a login background video under ${MAX_LOGIN_BG_VIDEO_BYTES / 1024 / 1024}MB.`)
-    );
-  }
-  if (isImage && file.size > MAX_DESIGN_IMAGE_BYTES) {
-    return Promise.reject(
-      new Error(`That image is ${(file.size / 1024 / 1024).toFixed(1)}MB — please keep it under ${MAX_DESIGN_IMAGE_BYTES / 1024 / 1024}MB.`)
-    );
-  }
-  return uploadToPath(`design/login-bg_${Date.now()}_${file.name}`, file, isVideo ? "video" : "image", isVideo ? "Video" : "Image", onProgress);
-}
 
 // Train Solo program cover artwork — coach-only, same size cap as a design
 // image. Keyed by programId so re-uploading a program's artwork is easy to
@@ -230,43 +99,4 @@ export function uploadSoloProgramArtwork(programId, file, onProgress) {
   return uploadToPath(`soloProgramArt/${programId}_${Date.now()}_${file.name}`, file, "image", "Image", onProgress);
 }
 
-// Coach video feedback (#219). Only the FINISHED video and its thumbnail
-// are ever uploaded, and only when the coach presses Publish — recording
-// and editing stay on the coach's device (src/lib/videoFeedback/). The
-// path carries the client's id so storage.rules can let only that client
-// (and the coach) read it.
-export const MAX_FEEDBACK_VIDEO_BYTES = 600 * 1024 * 1024; // keep in step with storage.rules
-export async function uploadFeedbackVideo(clientId, feedbackId, version, file, onProgress) {
-  if (!/^video\//.test(file?.type || "")) throw new Error("The finished video couldn't be read.");
-  if (file.size > MAX_FEEDBACK_VIDEO_BYTES) {
-    throw new Error(`The finished video is ${(file.size / 1024 / 1024).toFixed(0)}MB — please keep it under ${MAX_FEEDBACK_VIDEO_BYTES / 1024 / 1024}MB (trim it shorter).`);
-  }
-  const ext = file.type.includes("webm") ? "webm" : "mp4";
-  const path = `coachVideoFeedback/${clientId}/${feedbackId}_${version}.${ext}`;
-  const { url } = await uploadToPath(path, file, "video", "Video", onProgress, {
-    contentType: file.type,
-    cacheControl: "private, max-age=31536000, immutable",
-  });
-  return { url, path };
-}
 
-export async function uploadFeedbackPoster(clientId, feedbackId, version, blob) {
-  if (!blob) return { url: null, path: null };
-  const path = `coachVideoFeedback/${clientId}/${feedbackId}_${version}_poster.jpg`;
-  const { url } = await uploadToPath(path, blob, "image", "Image", null, {
-    contentType: "image/jpeg",
-    cacheControl: "private, max-age=31536000, immutable",
-  });
-  return { url, path };
-}
-
-// Best-effort: an old version's files after a replacement, or a deleted
-// feedback's files. A failure leaves an orphaned file, never breaks the UI.
-export async function deleteStoragePath(path) {
-  if (!path) return;
-  try {
-    await deleteObject(ref(storage, path));
-  } catch (err) {
-    if (err?.code !== "storage/object-not-found") console.warn("deleteStoragePath failed:", path, err?.code || err);
-  }
-}

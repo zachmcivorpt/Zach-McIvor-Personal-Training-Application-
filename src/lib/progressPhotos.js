@@ -20,20 +20,6 @@ export function filterByPose(photos, pose) {
   return (photos || []).filter((p) => p.pose === pose);
 }
 
-// What to compare a photo with first: the EARLIEST other photo of the same
-// pose (the "before"); if it's the earliest itself, the latest one; if it has
-// no pose (or none match), the same rule over every photo. null if alone.
-export function defaultComparison(photo, photos) {
-  if (!photo) return null;
-  const all = sortPhotos(photos).filter((p) => p.id !== photo.id);
-  if (all.length === 0) return null;
-  const same = photo.pose ? all.filter((p) => p.pose === photo.pose) : [];
-  const pool = same.length ? same : all;
-  const earliest = pool[0];
-  if ((earliest.date || 0) < (photo.date || 0)) return earliest;
-  return pool[pool.length - 1];
-}
-
 // Days and kg between two photos, from the client's own weigh-ins
 // (`weightFor(photo)` → kg or null). Never invented: kg is null unless both
 // photos have a weigh-in.

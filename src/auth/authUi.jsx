@@ -1,5 +1,3 @@
-import React from "react";
-
 // Dark-mode-only field/input/button variants for the Login and Activate
 // screens — these two screens stay permanently dark, so they can't share
 // the light-mode-styled Field/TextInput/PrimaryButton from components/ui.jsx.

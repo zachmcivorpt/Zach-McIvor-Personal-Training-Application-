@@ -14,9 +14,9 @@ export default defineConfig({
         // if name/start_url ever change later — PWABuilder's Android
         // packaging step reads this for the TWA's identity.
         id: '/',
-        name: 'APEX Coaching Platform',
+        name: 'APEX — Train Solo',
         short_name: 'APEX',
-        description: 'APEX Coaching Platform — train, nutrition, lifestyle, performance.',
+        description: 'APEX Train Solo — self-guided training programs.',
         start_url: '/',
         scope: '/',
         display: 'standalone',

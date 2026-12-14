@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/icons/icon-192.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <title>APEX Coaching Platform</title>
-    <meta name="description" content="APEX Coaching Platform — train, nutrition, lifestyle, performance." />
+    <title>APEX — Train Solo</title>
+    <meta name="description" content="APEX Train Solo — self-guided training programs." />
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -74,26 +74,6 @@
         });
       })();
     </script>
-    <!-- A coach's app opens dark (src/App.jsx's splash and console): paint
-         the page dark before any script loads so a cold open doesn't flash
-         white first. Reads the profile AppContext keeps on the phone. -->
-    <script>
-      try {
-        if ((JSON.parse(localStorage.getItem("apexProfileCache") || "null") || {}).role === "coach" && localStorage.getItem("apexCoachTheme") === "light") {
-          // #338: a coach who picked Light opens white, strip included.
-          document.documentElement.style.backgroundColor = "#FFFFFF";
-          document.documentElement.classList.add("coach-light");
-          try { window.webkit.messageHandlers.apexTheme.postMessage({ dark: false, edgeToEdge: false }); } catch (e) {}
-        } else if ((JSON.parse(localStorage.getItem("apexProfileCache") || "null") || {}).role === "coach") {
-          document.documentElement.style.backgroundColor = "#090909";
-          // #292: the iPhone's top strip goes dark from the first frame too
-          // (it stayed white over the dark launch screen).
-          var tc = document.querySelector('meta[name="theme-color"]');
-          if (tc) tc.setAttribute("content", "#090909");
-          try { window.webkit.messageHandlers.apexTheme.postMessage({ dark: true, edgeToEdge: false }); } catch (e) {}
-        }
-      } catch (e) {}
-    </script>
     <!-- Train Solo opens in the member's own page colour from the first
          frame (#181). Every return from Stripe (checkout, billing portal —
          e.g. after cancelling) and the iPhone app's fresh page after Apple's
@@ -106,7 +86,7 @@
     <script>
       try {
         var p = location.pathname;
-        var soloOnly = localStorage.getItem("apexSoloSignedIn") === "1" && !localStorage.getItem("apexProfileCache");
+        var soloOnly = localStorage.getItem("apexSoloSignedIn") === "1";
         if (p.indexOf("/solo") === 0 || (p === "/" && soloOnly)) {
           var raw = localStorage.getItem("soloThemeDark");
           var c = raw === null || raw === "true" ? "#0A0A0B" : "#FFFFFF";

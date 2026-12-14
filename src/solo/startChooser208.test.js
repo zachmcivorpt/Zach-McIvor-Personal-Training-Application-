@@ -13,7 +13,8 @@ describe("start chooser look (#208)", () => {
   });
   it("both buttons are frosted glass, not a solid white button", () => {
     const s = start();
-    expect(s).toMatch(/data-testid="choose-coaching"/);
+    expect(s).toMatch(/data-testid="choose-solo"/);
+    expect(s).toMatch(/data-testid="choose-login"/);
     expect(s).toMatch(/style=\{GLASS_STRONG\}/);
     expect(s).toMatch(/style=\{GLASS\}/);
     expect(s).not.toMatch(/className="block bg-white text-black/);

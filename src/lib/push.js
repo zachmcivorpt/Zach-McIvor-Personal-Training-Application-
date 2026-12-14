@@ -1,10 +1,10 @@
 // Web Push registration via Firebase Cloud Messaging. Additive and
 // self-contained — nothing else in the app needs to change to use this;
-// a screen just imports enablePush/disablePush and calls them from a
+// a screen just imports enableSoloPush and calls it from a
 // button tap (they must run from a real user gesture, per the browser
 // Notification permission API).
-import { getMessaging, getToken, onMessage, isSupported } from "firebase/messaging";
-import { firebaseApp, db as firestore, soloDb } from "./firebase";
+import { getMessaging, getToken, isSupported } from "firebase/messaging";
+import { firebaseApp, soloDb } from "./firebase";
 import { doc, updateDoc, arrayUnion, arrayRemove } from "firebase/firestore";
 import { VAPID_KEY } from "./config";
 
@@ -14,18 +14,7 @@ import { VAPID_KEY } from "./config";
 // documented pattern for apps that already have another service worker.
 const SW_SCOPE = "/firebase-cloud-messaging-push-scope";
 
-// window.__apexNativePush only ever exists inside the native iOS App
-// Store build (src/lib/nativeBridge.js defines it there and nowhere
-// else) — the one place enablePush()'s browser Push API path can never
-// work (pushSupported() always resolves false there, regardless of the
-// real OS notification permission state), since WKWebView doesn't have
-// a Push API at all. Push there is instead granted/denied once via a
-// native OS prompt on first launch, with no in-app re-prompt — any
-// screen offering to "turn on" push needs to check this and send the
-// person to iOS Settings instead of calling enablePush().
-export const isNativeApp = typeof window !== "undefined" && !!window.__apexNativePush;
-
-export async function pushSupported() {
+async function pushSupported() {
   if (typeof window === "undefined" || !("Notification" in window) || !("serviceWorker" in navigator)) return false;
   try {
     return await isSupported();
@@ -34,18 +23,8 @@ export async function pushSupported() {
   }
 }
 
-// Requests permission, registers the messaging service worker, and saves
-// the resulting device token onto the signed-in user's own profile doc
-// (an array field, since one account can have several devices). Must be
-// called from a user gesture (a click/tap handler), not on mount.
-export async function enablePush(uid) {
-  const token = await requestWebPushToken();
-  await updateDoc(doc(firestore, "users", uid), { fcmTokens: arrayUnion(token) });
-  return token;
-}
-
 // Permission + service worker + device token — the browser half of
-// enablePush/enableSoloPush, which differ only in where the token is saved.
+// enableSoloPush.
 async function requestWebPushToken() {
   if (VAPID_KEY.includes("PASTE_YOUR")) {
     throw new Error("Push notifications aren't set up yet on this app — see PUSH_NOTIFICATIONS_SETUP.txt.");
@@ -105,40 +84,4 @@ export async function removeSoloPushToken(uid) {
   } catch {}
   if (!token) return;
   await updateDoc(doc(soloDb, "soloUsers", uid), { fcmTokens: arrayRemove(token) }).catch(() => {});
-}
-
-export async function disablePush(uid, token) {
-  if (!token) return;
-  await updateDoc(doc(firestore, "users", uid), { fcmTokens: arrayRemove(token) }).catch(() => {});
-}
-
-// Counterpart to enablePush for the iOS App Store build: WKWebView has no
-// Push API at all (isSupported() above always resolves false there), so
-// that device's token comes from native APNs/FCM code instead of this
-// file's own getToken() call — see ios/ApexCoach/AppDelegate.swift and the
-// bridge in src/lib/nativeBridge.js. Same fcmTokens array, same Cloud
-// Functions on the other end; this is just the save step, called from the
-// native side instead of a user gesture in the browser.
-export async function saveNativeFcmToken(uid, token) {
-  if (!uid || !token) return;
-  await updateDoc(doc(firestore, "users", uid), { fcmTokens: arrayUnion(token) }).catch(() => {});
-}
-
-// Messages that arrive while the app is open in the foreground don't go
-// through the service worker's background handler — this is the
-// foreground equivalent, so the app can show its own in-app toast instead.
-export function listenForegroundPush(onReceive) {
-  let unsub = () => {};
-  let cancelled = false;
-  pushSupported().then((ok) => {
-    if (!ok || cancelled || VAPID_KEY.includes("PASTE_YOUR")) return;
-    const messaging = getMessaging(firebaseApp);
-    unsub = onMessage(messaging, (payload) => {
-      onReceive(payload.notification?.title, payload.notification?.body);
-    });
-  });
-  return () => {
-    cancelled = true;
-    unsub();
-  };
 }

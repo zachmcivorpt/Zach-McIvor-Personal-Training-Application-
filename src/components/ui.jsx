@@ -1,20 +1,9 @@
-import React, { createContext, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { X, Check, AlertCircle, Camera, Dumbbell, Video, Play, Search, Sparkles, ChevronDown } from "lucide-react";
-import {
-  SURFACE,
-  SURFACE_RAISED,
-  BORDER,
-  ACCENT,
-  MEASURE_BLUE,
-  OVER_RED,
-  CLIENT_DARK_SURFACE,
-  CLIENT_DARK_SURFACE_2,
-  CLIENT_DARK_BORDER,
-} from "../theme";
+import { X, Check, AlertCircle, Dumbbell, Video, Play, Search, Sparkles, ChevronDown } from "lucide-react";
+import { SURFACE, SURFACE_RAISED, BORDER, MEASURE_BLUE, OVER_RED, CLIENT_DARK_SURFACE, CLIENT_DARK_SURFACE_2, CLIENT_DARK_BORDER } from "../theme";
 import { LOGO_BLACK, LOGO_WHITE, MARK_BLACK, MARK_WHITE } from "../lib/brand";
 import { getAppLogos, subscribeAppLogos, resolveAppLogoUrl } from "../lib/appLogo";
-import { fileToCompressedDataUrl } from "../lib/image";
 import { parseVideoUrl } from "../lib/video";
 import { analyzeSession } from "../lib/sessionIntelligence";
 
@@ -243,105 +232,6 @@ export function Logo({ variant = "wordmark", tone = "white", className = "", sty
       }}
       draggable={false}
     />
-  );
-}
-
-// The platform's small tagline — real letter-spaced text rather than a
-// baked-in image, so it stays crisp at any size and adapts to either tone
-// automatically.
-// tone: "white" (for dark surfaces, e.g. the login screen) | "black" (for
-// the app's now-light everyday screens).
-export function Tagline({ tone = "black", className = "" }) {
-  return (
-    <p
-      className={`text-[10px] font-semibold tracking-[0.3em] text-center ${tone === "white" ? "text-white/80" : "text-black/50"} ${className}`}
-    >
-      TRAINING &amp; PERFORMANCE
-    </p>
-  );
-}
-
-// Shows the uploaded photo when set, otherwise the initial-letter circle
-// used everywhere in the app already — same component for coach and client,
-// own-profile and viewed-by-coach contexts.
-export function Avatar({ name, url, size = 40, className = "", onClick, dark = false }) {
-  const px = `${size}px`;
-  const commonClass = `rounded-full shrink-0 flex items-center justify-center overflow-hidden ${
-    onClick ? "cursor-pointer" : ""
-  } ${className}`;
-  if (url) {
-    return (
-      <button
-        type="button"
-        onClick={onClick}
-        disabled={!onClick}
-        className={commonClass}
-        style={{ width: px, height: px, background: "transparent", border: 0, padding: 0 }}
-      >
-        <img src={url} alt={name} className="w-full h-full object-cover" />
-      </button>
-    );
-  }
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={!onClick}
-      className={`${commonClass} ${dark ? "bg-white/10 border border-white/15 text-white" : "bg-black/10 border border-black/15 text-black"} font-bold`}
-      style={{ width: px, height: px, fontSize: size * 0.4 }}
-    >
-      {name?.[0]?.toUpperCase() || "?"}
-    </button>
-  );
-}
-
-// Avatar + hidden file input + upload/compress in one control. Tap the
-// photo (or the small camera badge) to replace it.
-export function AvatarPicker({ name, url, size = 72, onChange, dark = false }) {
-  const fileRef = useRef(null);
-  const [busy, setBusy] = useState(false);
-
-  async function handleFile(e) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    setBusy(true);
-    try {
-      const dataUrl = await fileToCompressedDataUrl(file, 400, 0.85);
-      onChange(dataUrl);
-    } catch {
-      // bad file — nothing to persist
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="relative shrink-0" style={{ width: size, height: size }}>
-      <Avatar name={name} url={url} size={size} onClick={() => fileRef.current?.click()} dark={dark} />
-      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleFile} />
-      <div
-        className={`absolute -bottom-1 -right-1 w-6 h-6 rounded-full flex items-center justify-center border-2 pointer-events-none ${
-          dark ? "bg-white" : "bg-black"
-        }`}
-        style={{ borderColor: dark ? CLIENT_DARK_SURFACE : SURFACE }}
-      >
-        <Camera size={12} className={dark ? "text-black" : "text-white"} />
-      </div>
-      {busy && (
-        <div
-          className={`absolute inset-0 rounded-full flex items-center justify-center pointer-events-none ${
-            dark ? "bg-black/60" : "bg-white/60"
-          }`}
-        >
-          <span
-            className={`w-4 h-4 border-2 rounded-full animate-spin ${
-              dark ? "border-white/30 border-t-white" : "border-black/30 border-t-black"
-            }`}
-          />
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -715,101 +605,6 @@ export function Toast({ message, show, dark = false, tone = "success" }) {
   );
 }
 
-/* ============================================================================
-   PRIMITIVES
-============================================================================ */
-
-export function ProgressBar({ value, max, height = 8, dim = false, color, trackClassName = "bg-black/10" }) {
-  const pct = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0;
-  return (
-    <div className={`w-full rounded-full ${trackClassName}`} style={{ height }}>
-      <div
-        className="rounded-full transition-all duration-700 ease-out"
-        style={{ width: `${pct}%`, height, backgroundColor: color || (dim ? "rgba(10,10,11,0.5)" : ACCENT) }}
-      />
-    </div>
-  );
-}
-
-// A glass that fills with blue water as a client logs intake, with a gentle
-// wave on top; the level eases up on every log and never passes the rim
-// (anything beyond `max` reads as full). Whenever the amount goes up, a
-// drop falls into the glass and ripples on the surface — the same glass as
-// Train Solo's water tracker. Animations are off for reduced-motion users.
-const CUP_PATH = "M6 6 H58 L52 74 Q51.4 80 45.5 80 H18.5 Q12.6 80 12 74 Z";
-const CUP_TOP = 8;
-const CUP_BOTTOM = 78;
-
-export function WaterCup({ value, max, size = 56, dark = false }) {
-  const pct = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
-  const level = CUP_BOTTOM - (CUP_BOTTOM - CUP_TOP) * pct;
-  const clipId = `water-cup-${useId().replace(/:/g, "")}`;
-  const prev = useRef(value);
-  const [drops, setDrops] = useState(0);
-  useEffect(() => {
-    if (value > prev.current) setDrops((n) => n + 1);
-    prev.current = value;
-  }, [value]);
-  return (
-    <svg width={size} height={Math.round(size * (84 / 64))} viewBox="0 0 64 84" className="shrink-0 overflow-visible" aria-hidden="true">
-      <defs>
-        <clipPath id={clipId}>
-          <path d={CUP_PATH} />
-        </clipPath>
-      </defs>
-      <path d={CUP_PATH} fill={dark ? "rgba(255,255,255,0.06)" : "rgba(10,10,11,0.04)"} />
-      <g clipPath={`url(#${clipId})`}>
-        <g style={{ transform: `translateY(${level}px)`, opacity: pct > 0 ? 1 : 0, transition: "transform 0.7s cubic-bezier(0.22,1,0.36,1), opacity 0.3s" }}>
-          <path d="M-20 3 Q-4 -2 12 3 T44 3 T76 3 T108 3 V120 H-20 Z" fill={MEASURE_BLUE} opacity="0.9" className="apex-water-wave" />
-          <rect x="-20" y="3" width="140" height="120" fill={MEASURE_BLUE} opacity="0.9" />
-          <rect x="16" y="10" width="5" height="120" rx="2.5" fill="#fff" opacity="0.18" />
-        </g>
-      </g>
-      <path d={CUP_PATH} fill="none" stroke={dark ? "rgba(255,255,255,0.35)" : "rgba(10,10,11,0.3)"} strokeWidth="2" strokeLinejoin="round" />
-      {drops > 0 && (
-        <g key={drops} style={{ "--apex-drop-fall": `${level - 4}px` }}>
-          <path d="M32 -14 C32 -14 26 -6 26 -2 A6 6 0 0 0 38 -2 C38 -6 32 -14 32 -14 Z" fill={MEASURE_BLUE} className="apex-water-drop" />
-          <ellipse cx="32" cy={level} rx="9" ry="2.5" fill="none" stroke={dark ? "rgba(255,255,255,0.7)" : MEASURE_BLUE} strokeWidth="1.5" className="apex-water-ripple" />
-        </g>
-      )}
-      <style>{`
-        .apex-water-drop { animation: apex-water-drop 520ms cubic-bezier(0.55, 0, 1, 0.45) forwards; }
-        @keyframes apex-water-drop { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 1; } 92% { opacity: 1; } 100% { transform: translateY(var(--apex-drop-fall)); opacity: 0; } }
-        .apex-water-ripple { opacity: 0; transform-box: fill-box; transform-origin: center; animation: apex-water-ripple 520ms ease-out 470ms forwards; }
-        @keyframes apex-water-ripple { 0% { transform: scale(0.3); opacity: 0.9; } 100% { transform: scale(1.8); opacity: 0; } }
-        .apex-water-wave { animation: apex-water-wave 3.2s linear infinite; }
-        @keyframes apex-water-wave { from { transform: translateX(0); } to { transform: translateX(-32px); } }
-        @media (prefers-reduced-motion: reduce) { .apex-water-drop, .apex-water-ripple, .apex-water-wave { animation: none; display: none; } }
-      `}</style>
-    </svg>
-  );
-}
-
-export function Ring({ value, max, size = 64, stroke = 7, children }) {
-  const pct = Math.min(1, value / max);
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  return (
-    <div style={{ width: size, height: size }} className="relative flex items-center justify-center shrink-0">
-      <svg width={size} height={size} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} stroke="rgba(10,10,11,0.1)" strokeWidth={stroke} fill="none" />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          stroke={ACCENT}
-          strokeWidth={stroke}
-          fill="none"
-          strokeDasharray={c}
-          strokeDashoffset={c - c * pct}
-          strokeLinecap="round"
-          className="transition-all duration-700 ease-out"
-        />
-      </svg>
-      <div className="absolute inset-0 flex items-center justify-center">{children}</div>
-    </div>
-  );
-}
 
 // The coached client app provides a frosted-glass surface here (see
 // ClientApp's root) so its cards match Train Solo's glass look; everywhere
@@ -846,45 +641,6 @@ export function Pill({ children, tone = "default", dark = false }) {
   };
   return (
     <span className={`text-xs font-medium px-2.5 py-1 rounded-full whitespace-nowrap ${(dark ? darkTones : tones)[tone]}`}>{children}</span>
-  );
-}
-
-// Center is a real number input — free typing (any weight/reps value, not
-// locked to `step`), with the +/- buttons kept for quick nudges.
-export function NumberStepper({ label, value, setValue, step, min = 0, dark = false }) {
-  return (
-    <div>
-      <p className={`text-xs tracking-wide mb-2 ${dark ? "text-white/40" : "text-black/40"}`}>{label}</p>
-      <div className={`flex items-center rounded-xl ${dark ? "bg-white/8" : "bg-black/5"}`}>
-        <button
-          type="button"
-          onClick={() => setValue(Math.max(min, +((+value || 0) - step).toFixed(2)))}
-          className={`w-11 h-11 shrink-0 flex items-center justify-center ${dark ? "text-white/60" : "text-black/60"}`}
-        >
-          −
-        </button>
-        <input
-          type="number"
-          inputMode="decimal"
-          step="any"
-          value={value}
-          onChange={(e) => setValue(e.target.value === "" ? "" : +e.target.value)}
-          onBlur={(e) => {
-            if (e.target.value === "" || Number.isNaN(+e.target.value)) setValue(min);
-          }}
-          className={`flex-1 min-w-0 text-center bg-transparent font-bold text-lg tabular-nums outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
-            dark ? "text-white" : "text-black"
-          }`}
-        />
-        <button
-          type="button"
-          onClick={() => setValue(+((+value || 0) + step).toFixed(2))}
-          className={`w-11 h-11 shrink-0 flex items-center justify-center ${dark ? "text-white/60" : "text-black/60"}`}
-        >
-          +
-        </button>
-      </div>
-    </div>
   );
 }
 

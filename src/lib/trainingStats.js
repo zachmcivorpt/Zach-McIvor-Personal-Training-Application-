@@ -21,25 +21,6 @@ export function epley1RM(weight, reps) {
   return Math.round(weight * (1 + reps / 30) * 10) / 10;
 }
 
-function bestSetOf(sets) {
-  let best = null;
-  let bestScore = 0;
-  (sets || []).forEach((s) => {
-    if (!s.reps) return;
-    const score = s.weight > 0 ? epley1RM(s.weight, s.reps) : s.reps;
-    if (score > bestScore) {
-      bestScore = score;
-      best = s;
-    }
-  });
-  return { set: best, score: bestScore };
-}
-
-function formatSet(set) {
-  if (!set) return null;
-  return set.weight > 0 ? `${set.weight}kg × ${set.reps}` : `${set.reps} reps`;
-}
-
 function isoWeekKey(ts) {
   const d = new Date(ts);
   d.setHours(0, 0, 0, 0);
@@ -50,35 +31,6 @@ function isoWeekKey(ts) {
 
 function fmtDate(ts) {
   return new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
-// Simple double-progression suggestion: if the client hit (or beat) the
-// target reps last time, the weight goes up (~2.5% of the previous
-// weight, rounded to the nearest plate-friendly 2.5); otherwise the
-// weight stays put and the target is just to add one more rep. This is
-// what "auto fill" now suggests, instead of literally repeating last
-// session's numbers.
-//
-// A logged weight of 0 is a real, deliberate value (a bodyweight move —
-// hanging leg raises, ab roll-outs, etc. — logged with no added load), not
-// missing data, so it must not be treated the same as "no previous set at
-// all". Only bail out when there's genuinely nothing to suggest from.
-export function suggestNextSet(prevSet, targetReps) {
-  if (!prevSet || !prevSet.reps) return null;
-  const prevWeight = Number(prevSet.weight) || 0;
-  const prevReps = Number(prevSet.reps) || 0;
-  const target = Number(targetReps) || prevReps || 1;
-  if (prevReps >= target) {
-    if (prevWeight > 0) {
-      const raw = prevWeight * 1.025;
-      const bumped = Math.max(prevWeight + 2.5, Math.round(raw / 2.5) * 2.5);
-      return { weight: bumped, reps: target };
-    }
-    // Bodyweight/unweighted move — nothing to add plates to, so the
-    // progression is simply beating the target by one more rep.
-    return { weight: 0, reps: target + 1 };
-  }
-  return { weight: prevWeight, reps: prevReps + 1 };
 }
 
 // Total volume (kg lifted) per week, most recent `weeks` weeks that have data.
@@ -169,12 +121,6 @@ const KEY_LIFTS = [
 // logged, rather than the card looking empty until then.
 const ALWAYS_SHOW_LIFTS = new Set(["Barbell Back Squat", "Deadlift", "Bench Press"]);
 
-export function findExerciseByKeyword(exercises, label) {
-  const lift = KEY_LIFTS.find((k) => k.label === label);
-  if (!lift) return null;
-  return exercises.find((e) => lift.match(e.name.toLowerCase())) || null;
-}
-
 // Best-ever set for a curated list of "main lift" exercises — only lifts
 // the client has actually logged show up, plus the always-shown ones.
 // `alwaysShow` lets a caller (Train Solo) list extra lifts to show from day
@@ -201,50 +147,6 @@ export function computePersonalBests(logs, exercisesById, { alwaysShow = ALWAYS_
     if (!b) return alwaysShow.has(k.label) ? { name: k.label, value: null } : null;
     return { name: k.label, value: b.weight > 0 ? `${b.weight} kg × ${b.reps}` : `${b.reps} Repetitions` };
   }).filter(Boolean);
-}
-
-// Per-session breakdown for a single completed workout: which exercises hit
-// a genuine PR in it (already flagged per-set at logging time), and which
-// were also trained in a prior session but didn't beat that session's best
-// (same or worse best set) — i.e. stalled, worth a coach's attention. An
-// exercise makes neither list the first time it's ever logged (nothing to
-// compare against yet), and note-only entries with no sets are skipped.
-export function computeSessionInsights(log, allLogs, exercisesById) {
-  if (!log || log.cardio) return { personalBests: [], notProgressed: [] };
-  const priorLogs = (allLogs || [])
-    .filter((l) => l.id !== log.id && !l.cardio && l.date < log.date)
-    .sort((a, b) => b.date - a.date);
-
-  const personalBests = [];
-  const notProgressed = [];
-
-  (log.entries || []).forEach((entry) => {
-    const { set: bestSet, score: bestScore } = bestSetOf(entry.sets);
-    if (!bestSet) return;
-    const name = exercisesById[entry.exerciseId]?.name || "Exercise";
-
-    const prSet = (entry.sets || []).find((s) => s.isPR);
-    if (prSet) {
-      personalBests.push({ exerciseId: entry.exerciseId, exerciseName: name, display: formatSet(prSet) });
-    }
-
-    const priorLog = priorLogs.find((pl) =>
-      (pl.entries || []).some((e) => e.exerciseId === entry.exerciseId && bestSetOf(e.sets).set)
-    );
-    if (!priorLog) return; // first time doing this exercise — nothing to compare
-    const priorEntry = priorLog.entries.find((e) => e.exerciseId === entry.exerciseId);
-    const { set: priorBestSet, score: priorBestScore } = bestSetOf(priorEntry.sets);
-    if (priorBestSet && bestScore <= priorBestScore) {
-      notProgressed.push({
-        exerciseId: entry.exerciseId,
-        exerciseName: name,
-        current: formatSet(bestSet),
-        previous: formatSet(priorBestSet),
-      });
-    }
-  });
-
-  return { personalBests, notProgressed };
 }
 
 // `endOffset` shifts the whole window back in time (0 = ending now) so the
@@ -374,38 +276,6 @@ export function closestWeighIn(weighIns, ts, maxDays = 3) {
   return best;
 }
 
-export function computeSessionsThisWeek(logs) {
-  const cutoff = Date.now() - 7 * DAY_MS;
-  return logs.filter((l) => l.date >= cutoff).length;
-}
-
-// This calendar week's (Monday-start) scheduled-vs-completed count — a
-// concrete "2 of 4 sessions done (50%)" instead of a 30-day average that's
-// hard to read at a glance. Comes back with pct: null (not 0%) when
-// nothing's been scheduled for this week at all, so an unused calendar
-// doesn't look like a missed week.
-export function computeWeeklySessionCompletion(logs, scheduledWorkouts) {
-  const now = new Date();
-  const todayKey = localDateKey(now);
-  const dow = (now.getDay() + 6) % 7; // 0 = Monday
-  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow);
-  const weekDates = new Set(
-    Array.from({ length: 7 }, (_, i) => {
-      const d = new Date(monday);
-      d.setDate(monday.getDate() + i);
-      return localDateKey(d);
-    })
-  );
-  // Only count days that have actually arrived yet — a Monday workout
-  // shouldn't read as "1/6" (17%) just because 5 more days are still
-  // scheduled later this week; it's "1/1" (100%) until Tuesday arrives.
-  const scheduledThisWeek = (scheduledWorkouts || []).filter((w) => weekDates.has(w.date) && w.date <= todayKey);
-  if (scheduledThisWeek.length === 0) return { completed: 0, expected: 0, pct: null };
-  const loggedDates = new Set((logs || []).map((l) => localDateKey(l.date)));
-  const completed = scheduledThisWeek.filter((w) => loggedDates.has(w.date)).length;
-  return { completed, expected: scheduledThisWeek.length, pct: Math.round((completed / scheduledThisWeek.length) * 100) };
-}
-
 // Kg lifted so far this calendar month — sits on the Performance Timeline
 // alongside Strength/Bodyweight/PRs so training volume gets equal billing
 // without needing to dig into the full Weekly Training Volume chart.
@@ -425,46 +295,6 @@ export function computeMonthlyVolume(logs, monthOffset = 0) {
       0
     );
   return Math.round(total);
-}
-
-// Same idea as computeWeeklySessionCompletion but for the current calendar
-// month — completed scheduled sessions / planned scheduled sessions * 100.
-// Comes back with pct: null (not 0%) when nothing's scheduled this month.
-export function computeMonthlyConsistency(logs, scheduledWorkouts) {
-  const now = new Date();
-  const todayKey = localDateKey(now);
-  const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-  const scheduledThisMonth = (scheduledWorkouts || []).filter((w) => w.date.startsWith(monthPrefix) && w.date <= todayKey);
-  if (scheduledThisMonth.length === 0) return { completed: 0, expected: 0, pct: null };
-  const loggedDates = new Set((logs || []).map((l) => localDateKey(l.date)));
-  const completed = scheduledThisMonth.filter((w) => loggedDates.has(w.date)).length;
-  return { completed, expected: scheduledThisMonth.length, pct: Math.round((completed / scheduledThisMonth.length) * 100) };
-}
-
-// Same shape as computeMonthlyConsistency/computeWeeklySessionCompletion,
-// but scoped to an arbitrary date range — a training phase's own
-// start/end dates rather than a calendar week or month. "Program phase
-// completion" reads as progress through the WHOLE phase, so this counts
-// every workout scheduled across the full start-to-end range (coaches
-// schedule a phase's recurring pattern up front — see applyWeeklyPattern
-// in CoachClientDetail.jsx — so scheduledWorkouts already holds the whole
-// plan, not just days that have happened yet). A workout later in the
-// phase that hasn't been reached yet correctly counts as not-yet-completed
-// and pulls the percentage down — that's the point: a phase with two
-// weeks still to run should NOT read as 80%+ done. Previously this capped
-// `expected` at today's date, which made an in-progress phase look nearly
-// finished days or weeks before it actually was (e.g. "9 of 11, 82%" with
-// 13 days still left in the phase). A phase with no end date yet still
-// falls back to counting only up to today, since there's no fixed finish
-// line to measure progress against.
-export function computePhaseCompletion(logs, scheduledWorkouts, startDate, endDate) {
-  const todayKey = localDateKey();
-  const rangeEnd = endDate || todayKey;
-  const inRange = (scheduledWorkouts || []).filter((w) => w.date >= startDate && w.date <= rangeEnd);
-  if (inRange.length === 0) return { completed: 0, expected: 0, pct: null };
-  const loggedDates = new Set((logs || []).map((l) => localDateKey(l.date)));
-  const completed = inRange.filter((w) => loggedDates.has(w.date)).length;
-  return { completed, expected: inRange.length, pct: Math.round((completed / inRange.length) * 100) };
 }
 
 // Consecutive weeks (most recent first) with at least one logged workout.
@@ -488,73 +318,6 @@ export function computeWeeklyStreak(logs) {
   return streak;
 }
 
-// Consecutive SCHEDULED workout days (most recent first, counting back from
-// today) that were actually completed — resets to 0 the moment a scheduled
-// day was missed, unlike computeWeeklyStreak which only cares that *some*
-// workout happened that week. Today's own scheduled session doesn't break
-// the streak while it simply hasn't been done yet — the day isn't over.
-export function computeWorkoutStreak(logs, scheduledWorkouts) {
-  if (!scheduledWorkouts || scheduledWorkouts.length === 0) return 0;
-  const completedDates = new Set((logs || []).map((l) => localDateKey(l.date)));
-  const todayKey = localDateKey();
-  const pastScheduled = scheduledWorkouts
-    .map((w) => w.date)
-    .filter((d) => d <= todayKey)
-    .sort()
-    .reverse();
-  let streak = 0;
-  for (const d of pastScheduled) {
-    if (completedDates.has(d)) streak++;
-    else if (d !== todayKey) break;
-  }
-  return streak;
-}
-
-const PLATEAU_WINDOW_MS = 21 * DAY_MS;
-const PLATEAU_MIN_SESSIONS = 3;
-
-// Exercises trained at least PLATEAU_MIN_SESSIONS times in the last 3 weeks
-// whose best session volume (total kg moved — weight x reps summed across
-// every set, so more reps or more sets both count as progress) in that
-// window hasn't beaten whatever they were already hitting before it (a
-// couple percent of noise allowed) — i.e. genuinely stuck on both reps and
-// sets, not just "haven't trained it enough to tell." An exercise with no
-// sessions before the window (brand new to the program) can't plateau yet,
-// so it's skipped rather than flagged on zero data. Deliberately volume,
-// not estimated 1RM — a single heavy single can make e1RM look fine while
-// the actual working sets (reps/sets done) haven't moved at all.
-export function computePlateaus(logs, exercisesById) {
-  const now = Date.now();
-  const windowStart = now - PLATEAU_WINDOW_MS;
-  const byExercise = {};
-  (logs || []).forEach((log) => {
-    if (log.cardio) return;
-    (log.entries || []).forEach((entry) => {
-      const volume = (entry.sets || []).reduce((a, s) => a + (s.weight || 0) * (s.reps || 0), 0);
-      if (volume <= 0) return;
-      if (!byExercise[entry.exerciseId]) byExercise[entry.exerciseId] = [];
-      byExercise[entry.exerciseId].push({ date: log.date, volume });
-    });
-  });
-
-  const plateaus = [];
-  Object.entries(byExercise).forEach(([exerciseId, entries]) => {
-    const inWindow = entries.filter((e) => e.date >= windowStart);
-    const before = entries.filter((e) => e.date < windowStart);
-    if (inWindow.length < PLATEAU_MIN_SESSIONS || before.length === 0) return;
-    const bestInWindow = Math.max(...inWindow.map((e) => e.volume));
-    const bestBefore = Math.max(...before.map((e) => e.volume));
-    if (bestInWindow <= bestBefore * 1.02) {
-      plateaus.push({
-        exerciseId,
-        exerciseName: exercisesById[exerciseId]?.name || "Exercise",
-        sessions: inWindow.length,
-        currentVolume: Math.round(bestInWindow),
-      });
-    }
-  });
-  return plateaus.sort((a, b) => b.sessions - a.sessions);
-}
 
 // Round-number lift milestones (kg) — the highest one actually crossed
 // shows up as a badge, not every threshold passed along the way.

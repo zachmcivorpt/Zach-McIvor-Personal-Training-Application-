@@ -1,15 +1,27 @@
-# APEX Coaching Platform
+# APEX — Train Solo
 
 ## Product status
 
 APEX is a **live, published app on the Apple App Store**
 (https://apps.apple.com/app/id6810194114) — not just an installable PWA.
-Clients download it from the App Store link in their invite email, then
-open the activation link from that same email to set their password.
-Treat this as the real, current distribution model everywhere it's
-relevant: invite emails, onboarding copy, client-facing docs/guides, and
-any "how do I get the app" messaging. Don't describe install as
-browser-only "add to home screen" — that's no longer the primary path.
+The product is **Train Solo** (self-guided training, `src/solo/`), plus a
+separate owner-only admin console (`/admin`) for its programs. Coaching
+(coach console + coached client app, invite / activation emails) is
+permanently discontinued (#375). Don't describe install as browser-only
+"add to home screen".
+
+## Coach and client apps discontinued; admin console (#375, owner 2026-12-13)
+
+- **Train Solo is the product.** The coached client app and the coach console are permanently discontinued: no route reaches them (`/coach`, `/app`, `/activate` → start screen, or Train Solo on a member's phone; `/login` → Train Solo's sign-in). Never bring a coach or client screen, route, listener, Cloud Function or rule back.
+- **Coach / client sections were deleted from this file with their code (#375 stage 2).** The one left marked "REMOVED (#375)" (Apple Watch) describes native code still in `ios/` until the owner schedules a native build; don't follow it for new work.
+- **Admin console** (`src/admin/`, at a SECRET address only — #376): the owner's own login for creating, editing, organising and publishing Train Solo programs (Programs, Categories, Branding, Subscriptions) and the exercise library Train Solo reads. It signs in on the default Firebase app (`auth`), never `soloAuth`; only `users/{uid}.role` === `ADMIN_ROLE` (the owner's existing account, value "coach"; set only server-side) gets in, anyone else is signed straight back out, and firestore.rules refuse its writes for anyone else. Lazy-loaded; no Train Solo screen links to it; never import `src/admin` from `src/solo`. Black / White glass (#377, below). No duplicate-exercise remover (it could delete exercises programs and members' own sessions use). Keep `adminAccess375.test.jsx` passing.
+- **The admin address is secret** (#376, owner: "shouldn't be available for users to see"): never `/admin` (that is an ordinary unknown page → start screen). Only its SHA-256 is in the code (`ADMIN_PATH_HASH`, `src/admin/adminPath.js`); App.jsx's catch-all (`UnknownPath`) hashes a one-segment lowercase path and opens AdminApp only on a match. Never write the address itself into the repo, a test, a commit or the docs (`adminPath376.test.js` scans `src/`); the owner keeps it. Sign-in and the console share that one URL (no `/login` sub-route), the page sets `noindex` and its own iPhone strip (Black or White, #377). This only hides the door — the role check and the rules are the lock; keep both.
+- **Admin look and program studio** (#377, owner: "futuristic glass morphism, black and white options, easier to design programs"): every colour on the new admin screens comes from `adminTheme.js` (`ADMIN_THEMES.dark` / `.light`, `useAdminTheme`, `glass(t)`), never a bare hex; parts in `AdminUI.jsx`. The choice is per device (`apexAdminTheme`) and sets `html.admin-dark` / `html.admin-light` only while the console is open. Sidebar (Overview, Programs, Categories, Exercises, Branding, Subscriptions; phone: top bar + pills). Programs are a card grid → the studio (`ProgramStudio.jsx`): Details → Structure (timeline, phases, workout tiles; WorkoutEditor for the workout itself) → Cover → Publish, with a live summary and the readiness checklist (`programReadiness.js` — the same publish rules as before: a workout, a price, a live category; a recovery add-on needs only a workout). Publishing with something missing jumps to that step. Duplicated phases / workouts always get fresh ids (day ids key members' logs). The older screens (Categories, Exercises, Branding, Subscriptions, their sheets) are drawn for black and turned light on White by `index.css` (`.admin-legacy` + their portals, invert with photos turned back); the white WorkoutEditor (`data-admin-editor`) is turned dark on Black the same way. Admin "⋯" menus are drawn on `<body>` (`Menu`, AdminUI.jsx): inside a glass card they were painted under the next card (#377b). Each legacy sheet is recoloured to match the page (dark sheet on White, light sheet on Black; backdrop kept). Keep `programStudio377.test.jsx`, `programReadiness377.test.js`, `adminOverview377.test.jsx`, `adminButtons377.test.jsx` passing.
+- **Never touch Train Solo to change coaching or admin code.** `client/ClientApp.jsx` and `lib/AppContext.jsx` stay only for the parts Train Solo imports (exercise / progress sheets; `programPhases`, `estimate1RM`, `getPreviousSets`, `getBestEverStats`). Shared files (`components/`, `lib/`, `theme.js`, `index.html`, `index.css`) are edited only where provably not on Train Solo's path.
+- **Removal status (2026-12-14)**: DONE. Stage 1 (routing + admin) and stage 2 (owner-approved): the coach / client code is deleted; `client/ClientApp.jsx` and `lib/AppContext.jsx` keep only what Train Solo / admin import (pruned by declaration-level reachability). `functions/index.js` exports only Train Solo's 17 functions; `api/` and `api-lib/` are gone; firestore.rules / storage.rules keep only Train Solo, admin (`isAdmin()`, same "coach" role check) and the shared library — `users/` is read-only from apps; Coaching collections and chat / video storage have no rule (closed). Firestore and Storage DATA was not deleted. Merging to main deletes the removed Cloud Functions from Firebase (`--force` deploy) and deploys the rules.
+- **Push tokens**: only Train Solo's (`soloUsers/{uid}.fcmTokens`); `nativeBridge.js` no longer saves a token to `users/`.
+- **Start screen chooser** (#378, owner 2026-12-14): the "Coaching" button is gone; the chooser is Train Solo (→ sign-up) and Log in (→ Train Solo's sign-in). Never add a Coaching button back.
+- **Open owner decisions**: the Apple Watch app (`ios/ApexWatch/`, coached-only) stays until the owner schedules a native build.
 
 ## Visual design conventions
 
@@ -47,113 +59,6 @@ rather than inventing new colors per screen:
 - Numbers used as design elements (large, confident figures), not just
   buried in small print.
 - Photography used sparingly, not as filler.
-
-### Coached client app look (#279, owner's mock-up 2026-11-18 — "exactly the same")
-
-- Tokens in `src/client/clientLook.js` (`clientLook(dark)`): WHITE page in light mode (#FFFFFF, flowing into the white top strip, #283 — never a grey page; faint grey glows lower down only; dark #070708), frosted glass cards and tiles (#299, owner's reference: see-through soft-grey glass on white — cards kept light, not heavy grey (#300) / charcoal in dark, a top-down sheen, a lit rim, a wide soft shadow, `blur(24–26px) saturate(170–180%)` + `-webkit-`; change the look in the `clientLook` tokens, never per card), Nutrition's Scan Food tile, date pill, chart button and the unselected side of Today / My Meal Guide are glass too; the workout card and focus banner carry the same lit rim (focus banner dark grey glass in light mode), black ink and black accents, MEASURE_BLUE only as dots/outlines for "now". Parts in `src/client/ClientLook.jsx`. 10px gutters (`px-2.5`/`mx-2.5`) on Home and Your Program (#288, owner: a little wider than the mock-up's 14px).
-- **Every tab's TabHeader** is `ClientTopBar`: the APEX mark only, ON THE LEFT on every tab (never centred, #280; NO "APEX" wordmark, owner), bell (red dot when notifications are waiting) and profile buttons, wired through `ClientChromeContext`.
-- **Home order and sizes match the mock-up** (measured against it at 390pt): greeting ("GOOD MORNING", first name at 22px bold — not bigger, #280 — a thin bar, "Stronger than yesterday." — no emoji) + the 132×46 streak card (smaller than the mock-up's 156×54, owner #293) (the mock-up's flame; "N sessions in a row" from `sessionStreak` (the label on two short lines so it stays inside the card, #293) — the ONE streak in the client app, also Progress's Current Streak: scheduled training sessions done in a row, rest days and today's undone session never break it, cardio never counts, #290; opens Progress); the week strip (done = black tick, training day = BLUE dot, chosen day = black circle with a blue outline that keeps 3.5px clear of the weekday and the mark — 7px / 4px spacing, #298 — no heading/arrows on screen, swipe for another week); the workout card on `public/brand/home-workout.jpg` (cut from the mock-up; the name stays left of the photo, 22px past 16 characters, #284) with Start / Resume (or View Workout), View Plan → Training's Your Program (never the workout, #282); Nutrition (ring — blue, GREEN within 10% under the calorie target, red once over at all, #294/#297 `calorieRingColor` — macros with dividers — protein, carbs and fat bars BLUE until within 10% of target then GREEN (#295, #296), carbs/fat red past 10% over, protein never red (#114, #294; `macroBarColor`), water +250ml / +500ml, shown in litres to 2 places — never rounded to 1, #286); four small tiles — Log Workout, Log Nutrition (opens the main Nutrition tab — never the Add Food page, #291), View Progress, Log Cardio (opens the cardio sheet); "Your Focus This Week" (`weekFocus`, own data only) on `focus-mountain.jpg`, on EVERY day shown (#284); then notifications prompt, Daily Execution (one glass card like Nutrition), groups, challenges.
-- **Training is "Your Program" only** (owner, #279): no Today tab / switch / week strip. Top bar, a Home-style heading ("TRAINING" / "Your Program", 22px bold, #280), the phase card, "Workouts in this phase" and "Up next" as glass cards with open rows (today's outlined blue), then one card of actions: Log a cardio session (everyone) and View as Client's coach rows (Edit / move, Remove today's workout, Create workout of the day). Keep `trainingButtons273.test.jsx` passing.
-- Tab bar: floating glass (`ClientTabBar`), 6 tabs (Calendar kept), 51px buttons, the home-bar inset less 24px (min 4px, #281 — lowered from #278's 14px / 6px).
-- Status-bar strip follows Appearance (#277): #FFFFFF light (#283) / #070708 dark (`useClientStatusBar`); `NativeStatusBarSync` skips `/app`.
-- Rules that still hold: a workout in progress shows on Home's card whatever day it was for (#276); Nutrition's Today / My Meal Guide switch (#260); Daily Execution open on the page is replaced by its card (#279); avoid a title that changes length over a backdrop-filter card (#111).
-- Supersedes the #248/#249/#251/#256/#259/#271 Train-Solo-look rules for the coached client's Home, Training and tab bar. Progress and Profile content rules (#252, #253, #255) still apply inside the new chrome.
-
-### Coached client: earlier rules (Concept A, 2026-10-28) — where they clash with #279 above (Home, Training tab, tab bar, header, greeting, status-bar colour), #279 wins; Progress, Profile, Nutrition and pop-up rules here still apply
-
-- Black-and-white gym photography (`public/brand/gym-dark.jpg`,
-  `workout-1..4.jpg`): Home's workout card only. The Training tab has no
-  photo any more (#271).
-- **Training tab is glass** (#271, owner-approved mock-up 2026-11-18;
-  replaces the photo header): `src/client/TrainingGlass.jsx` +
-  `trainingGlass.js`. Logo only at the top (TabHeader), glass Today/Program
-  switch; Today = this week (today ringed blue), today's workout on one
-  glass card, then the open action rows; Program = glass phase card (blue
-  ring, week bars, this week blue, Phases in its corner) and numbered glass
-  workout rows (today's outlined blue + TODAY tag). Blue only on what is
-  "now". Light mode (the main mode) has soft grey glows behind the glass;
-  dark mode is plain black — no grey/silver glows (owner). Small type, the
-  app's own font. A real client sees only "Log a cardio session"; every
-  coach action stays View as Client only.
-- Lists are open rows with thin dividers (a darker top rule), not cards.
-- **Reads like Train Solo** (#248, owner):
-  - Every tab's `TabHeader` is Train Solo's: Train Solo's own mark (`SOLO_MARK_*`, never the uploaded logo, #251) centred (26px, #249), no visible title, with a tight gap to the greeting. The tab bar is Train Solo's (capital labels, blue dot, #251).
-  - Home order (#256: no greeting at all): the logo (an 8px `!mb-2` gap below it — never a negative margin: space-y is a bottom margin on that block, #257/#258), "Your weekly review" row (Mondays only, #249), week strip (selected day ringed), day heading, session, Body Stats Check-in, nutrition, then the rest.
-  - Home's week strip and session card are copies of Train Solo's `WeekStrip` / `SessionHero` (`ClientWeekStrip`, `ClientSessionHero`, #256): keep them in step with Train Solo's whenever those change. The day heading row above the strip is tight (#259): 13px heading, 24px arrows/Today, 6px to the strip.
-  - Calendar days use Train Solo's ringed date figure and glass cards with one blue tick. Anything behind a see-through card (like the red swipe-delete layer) exists only while it is in use (#250), or it tints the card.
-  - Progress opens with the main goal (tapping it opens Train Solo's own goal page, `GoalPicker`, full screen, #253; never a client-only copy), then "Log body stats & photos" (#252) (`ClientGoal.jsx`, Train Solo's `goals.js` maths, saved as the client's `goal`), then the muscle map.
-  - Profile (#255) is Train Solo's layout: ringed picture, the name in capitals, Sessions logged / Kg lifted tiles, Black / White, then "Your coach" and "Settings" glass lists.
-  - The client tab bar sits close to the bottom (#278, lower since #281): the home-bar inset less 24px (min 4px), never 64px + the full `pb-safe` inset (a big empty band under the labels).
-  - Don't add Train Solo's own add-ons (Team week, insights, water card) here.
-- **Training tab buttons and pop-ups** (#273): every Today / Program button is covered by `trainingButtons273.test.jsx`; keep it passing when that tab changes. "Up next" uses `TrainingUpNextRow` (same glass row as the phase list); the light backdrop's glows cover the whole page (`inset-0`, never a fixed height); every pop-up on the tab (Remove, Workout of the Day, Import, Log Activity) takes the client's `dark`.
-- **The top strip follows Appearance** (#277): the client app sets the iPhone's status-bar strip and `theme-color` from its own light/dark (`useClientStatusBar` in ClientApp.jsx); `NativeStatusBarSync` skips `/app` like `/solo`. Never let a route-level sync paint the client app's strip.
-- Nutrition's Today / My Meal Guide switch keeps a 12px gap (`mt-3`) below the logo (#260).
-- **The client Calendar lists only days with something on them, plus today** (#289): listing every day (#287) made the iPhone calendar shake and show wrong days, so it was reverted. Don't bring every-day listing back without testing on a real iPhone (open, scroll past the loaded range, drag).
-- Daily Execution is open on the page; Nutrition is a solid card (no
-  glass). Avoid a title that changes length over a backdrop-filter
-  card: iOS WebKit can leave the new text half-drawn (#111).
-
-### Coach Overview (approved 2026-10-28)
-
-- Header (#225, owner — replaces the gym photo): the greeting and a large
-  active-client count open on the page, no photo and no box, with the
-  bevelled frosted-glass APEX mark (`BevelGlassMark`, `src/components/GlassMark.jsx` — never in LoginHero.jsx, whose mark has no CSS blur (#209); #226,
-  owner's pick "H": 300px iPad/desktop, 160px iPhone) in the background
-  to the right. The greeting and the count use the matching glass type
-  (`GLASS_HEADING_STYLE`: white-to-steel gradient text, faint blue glow).
-  The greeting lines up with the sections' left edge (px-4 on phones,
-  none from md — it sat indented on iPad, #265).
-  On phones the heading is smaller (greeting 20px, count 44px, mark 130px;
-  30/56/300 from `sm`). Coach's notes sit directly under the tiles, above Needs attention
-  (then Training / Nutrition, #265),
-  in a frosted-glass box like the tiles, never a solid charcoal one (#227).
-  Needs attention (#228): a program phase or meal guide ending within 4
-  days (`ENDING_SOON_DAYS`, `src/coach/endingSoon.js`), or ended with
-  nothing after it, is flagged; missed sessions only from the last 7 days;
-  every row opens something (APEX → its sheet, others → the client's
-  relevant tab); "Show all N" when there are more than 8. Nothing old
-  (#229): every item is about the last 14 days
-  (`NEEDS_ATTENTION_MAX_AGE_DAYS`) — ended guides/phases, quiet clients,
-  weight changes, APEX insights (check-in answers ≤ 28 days). Nothing on
-  Overview may stick out past the screen edge (the page panned sideways
-  under a finger, #229): no negative right offsets; CoachShell's scroller
-  keeps `overflow-x-hidden`. Its swipe-to-
-  dismiss follows the #107 iPhone rules (no capture on press, ref-based
-  position, window-level end). Recent activity on phones is 6 rows +
-  "Show more", never a box that scrolls inside the page. The three glass tiles became HUD readouts (#333) and open sections under thin rules. Every number
-  keeps its old destination (#115).
-- **No Segments section on Overview** (#232, owner): removed for good; don't bring it back.
-- **Overview HUD + Briefing** (#332, #333, owner: "Jarvis, Tony Stark futuristic engineering"; the briefing lives ON Overview, never a separate page): `src/coach/OverviewHud.jsx`. A status line (APEX · Systems online, live clock, date); the hero (greeting, a live summary "N need you · N sessions yet to complete · N waiting on you", the count) with the arc-reactor core on the right (`HudCore`, the APEX mark inside — `overview-mark`): its rings ARE today's data (outer: one segment per session scheduled today, lit blue when done; inner: share of clients who logged food; red pips: needs attention). Tapping the core speaks the briefing (device speech only, `briefingVoice.js`, started inside the tap — iOS speaks only from a gesture); tapping again stops; while it speaks the rings spin faster and `VoiceStrip` shows a waveform + one segment per sentence — the words are heard, NEVER shown (owner). iPad / desktop show a ring legend. Then FOUR telemetry readouts with corner brackets (`HudReadout`: Sessions today, Logged food → scroll to their section; Check-ins, Messages keep their old destinations, #115). No "Need you" and no Challenges readout on Overview (#334, owner: not needed); the wording is "needs attention", never "need you". Coach's notes are HUD too (#334): numbered heading, a live Saved / Unsaved / Saving status, a "Private · only you can see this" / line-count footer. **Every HUD box is the same glass** (#335, owner: "glass morphism and match everything else", never a solid block): `HUD_GLASS` in OverviewHud.jsx (see-through fill with a top-down sheen, lit top rim, soft shadow, 16px radius, `blur(26px) saturate(180%)`) over a soft blue `HudGlow` behind it, so the blur has something to show on the black page. Readouts and notes both use it; change it there, never per box. No square corner brackets on the rounded glass. Then the ops grid: phone stacked; iPad (md) Today + Coach's notes | Needs attention, feed across both; desktop (xl) 4/5/3 columns with Recent activity as the live feed on the right; Command centre and client-side errors below. "Today" (`TodayOps`) lists today's sessions by name (Done / Yet to complete), who's waiting on a reply or sent a check-in, and who hasn't logged food. The spoken rundown always opens "Hey King, here's your overview for today." (`BRIEFING_OPENING`, #336, owner) and is read in a soft, clear female voice (#337, owner, replaces #336's British male): a female device voice first, then the most natural quality (Premium > Enhanced / Natural > Google > compact — compact is the robotic one), then Australian > British; natural pitch, rate 0.96 (`pickVoice`); device voices only, nothing sent to a speech service. It names people and what each needs, NEVER headcounts (owner): sessions done / yet to do, who's waiting, up to 6 "worth a check-in" lines (`attentionSentence`, from the alert's own figures), then PBs and weigh-ins. Every figure comes from `buildBriefing` (`briefing.js`) on the Overview's own helpers (`trainingSummary`, `hasFoodLogged`, the awaiting-reply gate, the filtered Needs attention list) — never a second set of rules. Animations stop under reduced motion. Keep `briefing332.test.jsx` passing.
-- **Training and Nutrition command centre** (#265, owner): two matching
-  sections under Needs attention (`src/coach/CommandCentre.jsx`, maths in
-  `commandCentre.js`), side by side from `xl`, stacked below. Built exactly
-  like Overview's own Needs attention / Recent activity (owner: "design must
-  match this"): title + meta, a thin rule, plain rows — "Name — status" (the
-  status in its colour) over one short line, a blue message icon that opens
-  the composer with the first suggestion filled in. No panels, boxed
-  figures, chips, pills or sort menu (owner: too much going on). Most in
-  need first. A row opens the client sheet (figures with exact gaps + bars;
-  Message / Diary or History / Profile). Nutrition is TODAY only (no
-  Yesterday view, owner), never a weekly summary: today's shortfall is "to go" / "Under so far",
-  never a miss; a partly logged day is "Diary incomplete"; no coach-set
-  `nutritionTargets.calories` = "No assigned target" (the app default is
-  not the coach's target); protein over is never red. Training's week
-  starts fresh every Monday (#268, owner); "x/y done" is out of what's
-  due SO FAR (#270: days before today, plus today once done — never the
-  whole week); missed, falling
-  behind (2+ misses) are Monday–Sunday of today only (`mondayKey`), never a
-  rolling 7 days, and the 4-week rate is context in the sheet, never a
-  status. Only scheduled TRAINING counts (#269, owner: "not cardio or
-  habits"): `isTrainingSession` drops a scheduled entry whose exercises are
-  all Cardio / Warm-up / Cool-down / rest; Weekly Coach Review uses the same
-  rule. Training counts a
-  session missed only when one was scheduled (a log's `scheduledDate`
-  first, else its day; cardio doesn't count). Message suggestions quote
-  only the client's own figures, are edited in the sheet, and go through
-  `sendMessage`. No amber here (green / blue / red only).
-- The coach console is dark glass on near-black (#212) by default. **Light / Dark switch** (#338, owner: "dark mode stays exactly as is"): sun / moon button in the phone top bar and the sidebar footer (`useCoachTheme`, `src/coach/coachTheme.js`), saved on the phone (`apexCoachTheme`), never on the account. Every coach colour token (`GLASS`, `GLASS_BLUE`, `SHEET_GLASS`, `JARVIS_BACKDROP`, `HUD_GLASS`, `HUD_RULE`, `GLASS_HEADING_STYLE` …) is `var(--cg-…, <the dark value>)`, so dark never changes; `html.coach-light` (index.css, set only while CoachShell is mounted — removed on unmount and by NativeStatusBarSync off /coach, so View as Client is never restyled) sets the light values: white page with soft grey glows, see-through white frosted glass, near-black ink, blue only for "now", no blue background glow. It also maps the console's white text / white tints / inline white colours to ink. Photo and video screens keep dark (`data-keep-dark`: ProgressPhotoViewer, VideoFeedbackWorkspace). New coach colours go through a `--cg-*` token with its dark value as the fallback, never a bare white. The iPhone strip and theme-color follow the switch (index.html pre-paint reads `apexCoachTheme`). Keep `coachLight338.test.jsx` passing. **Light is flowing glass** (#342, owner: "I don't like the lines, the black … it looks old"): no grey hairlines or boxed rows (inline borders → `--cg-line: transparent`), dark card fills → white frosted glass (`--cg-card-*`), soft corners (22px cards), no black blocks (Library cards `cg-program-card`), lists as one glass card (`cg-feed`), no header beam (`cg-beam`). Change Light only in index.css's #338 / #342 blocks, never dark. Keep `coachGlass342.test.js` passing. **Same logo in Light** (#343, owner): the bars show dark mode's APEX logo (`tone="white"`) drawn in ink (`COACH_LIGHT_LOGO`), never the light upload; keep `coachLogo343.test.js` passing.
-- **Coach's notes on iPad and up** (#338, owner): full width right under the four tiles (`useWide`, 768px); on phones they stay under Today (#227). The unsaved edit lives on the Overview (`notesDraftRef` → `CoachNotesCard draftRef`, #339), so turning the phone sideways mid-edit never wipes it.
-- **The coach app's top strip is dark from the first frame** (#292): index.html's coach pre-paint sets `theme-color` #090909 and posts `apexTheme` dark; `NativeStatusBarSync` treats "/" (the launch splash) as dark for a coach. Never let the strip go white over the coach's dark launch screen.
 
 ### Train Solo (self-guided app, `src/solo/`) design rules
 
@@ -359,85 +264,6 @@ rather than inventing new colors per screen:
 - Solo work stays Solo-only — don't restyle the coached app, coach console
   or shared components to get a Solo look.
 - The muscle map card is also on the coached client's Progress and the coach's client Progress tab (#216), lazy-loaded, unchanged.
-
-## APEX Nutrition (coached client app)
-
-Goal: logging an ordinary meal faster and more reliably than MyFitnessPal,
-with numbers clients and coaches can trust. How it's built now:
-
-- **Every food is logged from the full-screen Add Food page**
-  (`src/client/AddFoodPage.jsx`), which stays open between adds (running
-  tally, Done). Don't reintroduce a bottom sheet that closes after one
-  food, or a separate "which meal?" popup: the meal is chosen in the
-  page header / the food page's Meal picker.
-- **The food page is `FoodQuantitySheet layout="page"`**
-  (`NutritionFeatures.jsx`), also used to edit a logged entry (tap it).
-  The photo-meal and create-meal builders keep the sheet layout.
-  Full-screen nutrition pages use `NutritionPage` (body locked, scroll
-  contained, left-edge swipe back); stacking: Add Food page 100, sheets
-  110, food page 118, app toast 120, barcode scanner 135.
-- **Entries**: every new entry gets a fresh id (`newEntryId`); never
-  bucket ids by time again (it silently dropped deliberate repeats).
-  New entries carry `src` (the per-100g source food,
-  `sourceSnapshot`) so they can be re-opened at a new amount;
-  `entrySourceFood` handles older entries. Edits go through
-  `updateFood` (keeps the id), multi-item logging through `addFoods`
-  (one save).
-- **Writes are local-first and must work offline** (#126): everything goes
-  through `setNutritionForDate`, which applies the change to the phone's
-  copy of the day and saves with `setDoc` without waiting for the server
-  (`localFirst`), one save per day at a time (`nutritionDayQueue`). Never
-  go back to a server transaction or an awaited server round trip for a
-  client save — that is what made logging feel slow. Don't add a
-  nutrition write that only works online.
-- **"Logged" means food logged** (`hasFoodLogged` in
-  `src/lib/nutritionLog.js`), never "the day's doc exists" (water alone
-  creates it). Coach adherence scores completed days (ending yesterday).
-- **Search** uses `rankFoods` (`src/lib/foodSearch.js`): client's own
-  foods first, plain foods before brands/supplements, typo fallback; the
-  AFCD list stays a last resort. `matchesSearch` (search.js) remains the
-  plain filter for exercises and the builders.
-- **Nutrition Detail** (#327) shows exactly the cards' figures (`nutritionDetailRows`: same calories, rounding, left/over and colours) and the donut's centre is the day's logged calories, never a separate 4/4/9 total; split percentages add to 100 (`macroEnergySplit`). Frosted glass (`clientGlass`).
-- **Calories consumed vs remaining** (#340, owner): Home's Nutrition card and the Nutrition tab show the SAME view, from `calorieHeadline` — consumed by default; Profile > Calories (Consumed / Remaining) switches both, saved per person on the phone (`clientCalorieView_<uid>`, `CalorieViewContext`). Never let one card show consumed and the other remaining. Keep `calorieView340.test.jsx` passing. Home's real card is `HomeNutritionCard` (ClientLook.jsx ring, `homeCalorieCentre`), not `NutritionSummaryCard`; over the target BOTH cards say how many over ("N over", red) in either view (#341). Keep `caloriesOverHome341.test.jsx` passing.
-- **Over the calorie target** shows how much over, in red (`calorieStatus`),
-  never "0 left"; macro bars use `targetBarColor` (red past 10% over,
-  protein exempt) on both Home and the Nutrition tab (#114).
-- **Swipe-to-delete rows (`SwipeableRow`, `ClientApp.jsx`)** hold
-  tappable things (a logged food opens its editor, a saved meal's +).
-  Rules from two real iPhone bugs (REGRESSION_TESTS.md #107, #109):
-  never capture the pointer on pointerdown (it steals the tap's click);
-  capture only once a sideways swipe starts, and wrap capture/release in
-  try/catch (they can throw for iOS touch pointers); always end a swipe
-  from window-level pointerup/pointercancel/touchend/touchcancel, not
-  just the row's own events; decide delete-or-snap-back from the row's
-  real position (`dragXRef`), never a value closed over by a render.
-  jsdom can't show these — check with real touch events (CDP) and, when
-  possible, on a real iPhone.
-- **Barcode scanner reads QR and Data Matrix too** (#117): fresh meat
-  increasingly has only a GS1 2D code. `parseScannedCode`
-  (`src/lib/gs1.js`) runs first on every scan or typed code: a GS1
-  Digital Link / element string becomes its product number (normalised
-  to EAN-13 when it starts with 0) and goes through the normal lookup; a
-  weighed pack (GTIN-14 starting 9) is entered once from the label and
-  remembered, like scale labels; its net weight (AI 310n/320n) only sets
-  the amount the food page opens at for that scan (`withPackWeight`),
-  never the library food. A plain website QR shows a hint and keeps
-  scanning; never strip a URL down to digits and look that up. Keep
-  QR_CODE and DATA_MATRIX in `BARCODE_FORMATS`.
-- **Scanned drinks are ml** (#331): a scan is liquid if ANY of its listing says so (`productLooksLiquid`: ml/L units, ml serving, per 100 ml panel, drinks/milk category), and a scanned food's name (incl. `MILK_PRODUCT_RE` milk brands like Pura) beats a saved `liquid: false`. Every scanned item offers ml even when it's a solid. Never decide liquid from the pack size alone.
-- Train Solo has no nutrition logging; none of this touches `src/solo/`.
-- **Ingredient library** (#330, `src/lib/ingredientLibrary.js`): 1,000 common ingredients spread into `FOOD_DATABASE` (`ing_F…` AFCD / `ing_usda_…` USDA SR Legacy), compact rows. Every figure from those tables; never add a food already in `FOOD_DATABASE`/`afcdFoods.js` (same name or same food), and keep `ingredientLibrary.test.js` passing (1,000, no duplicates, Atwater).
-- **Meal Library data** (coach meals, `masterMeals`): the generated sets
-  are `fitnessMealsAU.js` (420) and `instaMealsAU.js` (100), both synced by
-  the Meal Library's SYNC AU MEAL LIBRARY button. Build new meals only
-  from Food Library entries (macros = exact sum of the lines), say raw or
-  cooked weight on meat/fish/rice/pasta/potato, and don't invent nutrition
-  data for an ingredient the library lacks — add it with a sourced value
-  or leave the dish out. Regenerate the Insta set with
-  `node scripts/viteRun.mjs scripts/genInstaMealsAU.mjs`. Stock photos are
-  free-licence Unsplash only, checked against the recipe (no visible
-  ingredient the recipe doesn't have); no photo beats a misleading one.
-- Cardio on a past day (#218, #284): Home's Log Cardio tile (every day) saves on the day shown at midday — or now if a future day is shown; no separate "Log a cardio session" row on Home.
 
 ## Deferred until the next App Store upload
 
@@ -838,34 +664,9 @@ any Train Solo work from now on:
   the latest code is "Start new build" → branch `main`.
 - **Check the iOS build after every `ios/` merge** (#361: every build failed from 2026-12-03 unnoticed, so native fixes never shipped): GitHub's "iOS compile check" proves the Swift compiles; Codemagic's check exit code names a failure (`ios/ci/signing-failure-code.sh`). Never tell the owner a native fix is on TestFlight before Codemagic's check is green. Profiles must be in `~/Library/Developer/Xcode/UserData/Provisioning Profiles` (the signing step copies them); keep it. Xcode pinned to 26.6; builds are 1.0.6.
 
-## A workout in progress survives reloads (#274)
-
-- **A client is NEVER taken out of a workout** (#276, owner): only Complete or Discard ends one. While one is in progress, every Start / Resume / Continue (Home, Training, Calendar, previews, coach links) goes through `reopenWorkoutInProgress` and reopens THAT workout, never a fresh or different one. Home's and Training's today card show the workout in progress, whatever day it was for. A saved workout that's open or has a set entered is never dropped on a reload (`isPersistedSessionStale`), whatever day. Keep `sessionNeverLost276.test.jsx` passing. "In progress" means at least one set entered (`hasEnteredSet`, #301): a workout opened and cancelled with nothing in it is cleared and never takes over Home's card. Another day's workout with sets is labelled "Workout in progress", never "Today's workout". Keep `sessionGhost301.test.jsx` passing.
-
-- The coached client's open workout lives on the phone (`clientActiveSession_<uid>`) and reopens after any reload. Whether a saved one is still current is decided ONLY by the day it was started (`startedOn`, `isPersistedSessionStale`), never by the workout's scheduled date: Program-tab workouts have no date, and catch-up sessions are for an earlier day. Any new way to start a workout must stamp `sessionStartedOnRef`. A snapshot saved in the last 6 hours (`savedAt`) is always kept, so a workout running past midnight survives (#275).
-- A new release never reloads the app by itself while a workout is open (`workoutInProgress` in `swUpdateCheck.js`: a coached session or a Train Solo draft). Keep both keys in step if they're renamed.
-- **Going to another app and back never reloads** (#328, owner): a new release is NEVER applied because the app was hidden (`swUpdateCheck.js`). It's used on the next fresh open, from the banner's Refresh, or on coming back after `LONG_AWAY_MS` (8 h) with no workout open. Never add a reload on hide/visible. Every client save stays local-first (`localFirst`, #126) — workout sets live on the phone, Finish saves offline.
-
-## Speed: local-first saves in the coached client app (#126)
-
-- A client action never waits for the server. Wrap client saves in
-  `localFirst()` (`src/lib/offlineWrite.js`): it returns once Firestore's
-  on-phone cache has the write ("saved", or "queued" offline) and reports
-  a later server refusal through `onLocalWriteFailed` (ClientApp shows a
-  red toast). Where a function is shared with the coach console, opt in
-  from the client call site (`updateWorkoutLogEntries(..., { localFirst:
-  true })`, `NutritionTargetsCard saveLocalFirst`) and leave the coach's
-  waiting behaviour alone.
-- Keep coach-only code out of the client app's static imports: the
-  Nutrition Goal editor is `src/coach/NutritionTargetsCard.jsx` (never
-  import it from `CoachClientDetail`), `WorkoutEditor` is `React.lazy` in
-  ClientApp. Check `npx vite build` chunk sizes after touching imports.
-- Empty client lists use the shared `EMPTY_LIST`, not `|| []`, so memos
-  and effects don't recompute on every render.
-- The logo shows this phone's last confirmed answer immediately
-  (`appLogo.js`); only a first-ever open waits for the server.
-
 ## Apple Watch logging (#189)
+
+> **REMOVED (#375)** — coach / client code, no longer routed. Not a rule for new work.
 
 - The Watch app (`ios/ApexWatch/`) never holds the workout: the phone's
   `WorkoutSession` does. Every change goes to the Watch through
@@ -895,157 +696,25 @@ any Train Solo work from now on:
   + App Store profile in Codemagic (ROADMAP.txt item W). The iPhone side
   (WatchBridge.swift) is in every build.
 
-## Coach console on iPhone, iPad and Mac (#190)
-
-- Breakpoints: phone (< md) top bar + bottom tab bar; iPad (md–xl,
-  768–1279px) a labelled icon rail; laptop/desktop (xl+) the full sidebar.
-  Clients: cards below lg, table from lg. Check new coach screens at
-  390, 820, 1180 and 1440 wide.
-- Full-height coach screens use `coach-full-height` (dvh) or `h-full` of a
-  fixed parent, never `h-screen`/`100vh` (it runs under Safari's bars).
-  Bars and content keep the safe-area insets.
-- The tab fade is opacity-only with no fill-mode: a transform or a filled
-  animation on the tab wrapper would trap the full-screen overlays inside it.
-
-## Coach client pages: Jarvis mode (#208)
-
-- **Every client tab** (#209) follows this: action buttons are `GLASS_BLUE`, selected toggles white.
-- **Whole coach console** (#212): `CoachShell` provides `CoachGlass` + `CardSurfaceContext`=`GLASS` over `JARVIS_BACKDROP`, so every page is glass. It is more black than blue: blue is a border or glow accent, never a fill. New coach pages use `DarkPage`/`DarkPanel` and get this for free.
-- **Client page is portalled** (#217): `CoachClientDetail` renders into `document.body` (createPortal) so it covers the console's bars on iPhone; full-screen coach overlays must do the same. The console tab bar's bottom inset is `TAB_BAR_BOTTOM`.
-- **Glass shell**: the client page (`CoachClientDetail`) is a glass HUD. It uses the `JARVIS_BACKDROP` page, and `CoachGlass` makes every `DarkPanel` inside it glass. Use `GlassButton` / `GLASS` / `GLASS_BLUE` (darkUI.jsx) for its buttons, never solid white or solid blue blocks. No yellow or orange, and no colour emoji: lucide line icons only.
-- **Training tab has no "Needs you" or "Performance Timeline"** (#267, owner): removed; don't bring them back. It opens on the header, the plateau alert, then **Weekly Coach Review**, whose every figure comes from `weeklyCoachReview` (`src/coach/weeklyCoachReview.js`) over ONE window — the last 7 full days ending yesterday (shown as dates on the card): scheduled sessions done (a late finish counts only for its `scheduledDate`, cardio never fills a strength session), kg lifted vs the 7 days before, PRs, habits only on the days each was live, food-logged days. Don't mix windows on that card again.
-- **Workout notes** (#215) are private until the coach taps Send to client (or Save & send), which posts a normal chat message. "Sent" is read from the chat, never stored on the note, and is for the exact text sent: an edited note can be sent again (#246).
-- **Coach pop-ups over dark content** (#214) are `BottomSheet dark surface={SHEET_GLASS}`: super-transparent dark glass. Never put white-text glass content in a light sheet: it reads white on white.
-- **Library > Programs** (#213): it opens on program cards (`ProgramCardsGrid`), black glass with a glassy white `ApexMarkSvg` and no photos, with level filters and search. A card opens the program detail full width, with "All programs" to go back. Never go back to the cramped list + detail frame.
-- **Nutrition tab matches Training** (#266, owner): it opens with `NutritionCommandHeader` (same build as `TrainingCommandHeader`: "NAME · NUTRITION", the target, EDIT TARGETS / MEAL GUIDE), and every box on it is a `DarkPanel` inside the page gutter — never a square full-bleed box (`-mx-4`) or a solid card with blue lines.
-- **Progress photos on the coach's client Progress tab** (#324, owner): All / Front / Side / Back filter above the grid; a photo opens `ProgressPhotoViewer` (portalled, full screen): next / previous (arrows or swipe), Front / Side / Back tag saved on the photo's own optional `pose` field (`setProgressPhotoPose`), and Compare: Before / After (older left), side by side or a drag Slider, each side with its own filmstrip, starting from the earliest photo of the same pose (`defaultComparison`), with big DAYS APART / KG CHANGE figures from the client's own weigh-ins only (`comparisonFigures`, `src/lib/progressPhotos.js`; days are CALENDAR days between the two local dates, never a rounded time gap, #329). **Premium look** (#325, owner: the first version "looks cheap"): the photo's own colours blurred behind it, glass segmented controls with one sliding lit pill, the date as a large figure on the photo, a filmstrip — never plain chip rows or small grey text.
-- **Coached client adds photos as Front / Side / Back** (#325, owner): Progress Photos (`PhotosSection poses` → `PoseProgressSection`, `src/client/PosePhotos.jsx`) opens on three tiles "Add Front" / "Add Side" / "Add Back" (latest photo of that pose, else the pose outline). Each opens the full-screen guide (`PosePhotoGuide`): the pose outline in a framed viewfinder (head / feet lines), four numbered steps and the "every time" conditions (`POSE_GUIDE`, `PHOTO_CONDITIONS` — same wording each time so photos line up), date, Take Photo (camera) / Choose from Library; the pose is saved on the photo (`addProgressPhoto(..., pose)`), then the next pose not done opens. Below: "Your change" — first vs latest per pose with DAYS / KG from their own weigh-ins (`firstAndLatest`), and all photos. Train Solo's `PhotosSection` (no `poses`) is unchanged.
-- **One way to add progress photos** (#326, owner: clients got confused): the Log Body Stats sheet (`BodyStatsCheckInSheet`) uses the SAME `PoseSlots` — Add Front / Add Side / Add Back, the same `PosePhotoGuide` (`hideDate`: the sheet's date is used) — and each photo is saved with its pose (`[{ file, pose }]` → `handleAddPhoto`). Any new place a client adds progress photos uses these parts, never its own picker or wording.
-- **Calendar tab** (#224, #267, owner): no "Recent Training Load" card and no month adherence card, for any client; it opens on the calendar. Don't bring either back.
-- **Calendar tiles**: workouts are chips (done = solid blue, planned = outlined), habits one line of dots, nutrition one kcal line, with a filter. Bulk delete keeps the full per-item list.
-- **Calendar on phones: Month / Week / Day, opening on Week** (#317, owner's approved reference): below `md` only (`useIsPhone`, 767px) — iPad and desktop keep the month grid unchanged. `CalendarWeekView.jsx` stacks the seven days (Mon–Sun): workout card(s) with Completed (time) / Planned / Missed, the day's assigned habits with ticks, cardio minutes; empty day = Add Session (opens Schedule Workout on that date); then the week's totals (workouts done / scheduled TRAINING only — `isTrainingSession`, #269/#318 — habits done / due up to today, cardio sessions + minutes) and "Switch to Month View". Every figure comes from CalendarPanel's own `itemsForDate` via `calendarWeek.js` — never a second data path; taps open the same DayDetailSheet / schedule sheets. Month on a phone is the existing grid (drag, filter, bulk delete) with the switch above it.
-
 ## Login area look (#207)
 
 - **Order**: signed-out visitors see the first page (`/start`): a glowing see-through APEX mark, "Train solo. Train smarter." with a faded echo, page dots and a ring arrow. Then the chooser (`/start?step=choose`, `START_CHOOSER`), then the log-in screens.
 - **Back links**: every log-in screen's Back goes to the chooser, and Coaching's `/login` has one too. Every log-in frame's top padding is `calc(2rem + env(safe-area-inset-top))` (#233), never `pt-safe` alone: Back would sit under the clock.
 - **Shared parts**: use `LitLogo`, `GlowLogo` and `EchoHeading` from `src/components/LoginHero.jsx`. Never put a CSS drop-shadow on the mark PNG: it draws a box.
 - **Chooser** (#208): `LitLogo crisp` (glow from blurred copies, no reflection) and frosted-glass buttons (`GLASS`/`GLASS_STRONG`). Logo PNGs must have no faint near-transparent pixels (they show as a box).
-- **Clean mark** (#209, #210): no radial halo and no CSS blur on the mark. The login area draws it as a vector, `ApexMarkSvg` (LoginHero.jsx), with a tight SVG glow (owner's pick, mock-up B); never a stretched PNG there. Log-in screens use `LitLogo crisp`. The login background is 103% tall, top-pinned and clipped so an upload's bottom edge never shows.
+- **Clean mark** (#209, #210): no radial halo and no CSS blur on the mark. The login area draws it as a vector, `ApexMarkSvg` (LoginHero.jsx), with a tight SVG glow (owner's pick, mock-up B); never a stretched PNG there. Log-in screens use `LitLogo crisp`. The login background is 103% tall and 103% wide (centred, `max-w-none`: images are otherwise capped at 100% wide), top-pinned and clipped, so an upload's edge lines never show (#209 bottom, #379 sides — the owner's upload has a light line down its left edge that showed as a white strip on iPad).
 - **Styling only**: buttons and fields are unchanged. The coach's login background still shows when one is set.
 
-## Coach video feedback (#219)
+## App updates never interrupt a workout (#274, #328)
 
-- **Nothing leaves the coach's device before Publish Feedback.** Recording,
-  editing, the overview and the rendered file live only in IndexedDB
-  (`src/lib/videoFeedback/localStore.js`, keyed `coachUid::clientId`).
-  `publish.js` is the only code that uploads (finished MP4 + thumbnail to
-  `coachVideoFeedback/{clientId}/`), then writes `videoFeedback/{id}`, then
-  notifies (`/api/notify` kind `videoFeedback`). Never upload raw takes or
-  write a client-visible doc while recording/editing; keep each publish step
-  saved to the draft so a retry never re-renders, re-uploads or re-notifies.
-- **The recording belongs to the workspace, never a panel** (`useCameraRecorder`
-  at `VideoFeedbackWorkspace`'s root): switching, collapsing or resizing the
-  client panels must never stop or restart the camera/recorder.
-- Recording format: MP4 on Safari/iPhone, WebM elsewhere (Chrome's MP4
-  recorder ignores 1 s slices, so a crash would lose the take). Rendering:
-  WebCodecs via `mediabunny`, real-time MediaRecorder fallback. Keep all of
-  it lazy (workspace chunk, client `VideoFeedbackClient.jsx` on Check-ins).
-- **Glass, full width** (#220, owner): workspace, Write, Publish and the
-  client's film page are frosted glass over the blurred gym photo
-  (`CARD_GLASS` in `WeeklyScorecard.jsx`), 8px gutters, never white boxes
-  or centred narrow columns. The overview is `VideoFeedbackSummary`
-  (`onDarkStage` on coach glass, the client's own light/dark on theirs).
-- **The panel opens on "This week"** (`weekScorecard`, last 7 completed
-  days, own data only, "–" not 0): sessions %, nutrition adherence (same
-  score as the client page's card, `adherenceWindows`), protein days, steps,
-  weight/kcal/sleep/kg lifted, day-by-day grid, best and stagnant lifts.
-- **The "Check-in" tab is the check-in the video answers**: changes since
-  the previous response of the same form via `checkinChanges` (one shared
-  function for coach and client); worse ratings are the key changes. A
-  rating's direction is the form question's `higherIsWorse` (Library →
-  Forms), else guessed from its wording.
-- A client may change only `viewedAt` (firestore.rules); videos are
-  readable only by that client and the coach (storage.rules).
-- **Publish speed** (#221): the upload is the slow part. Keep the finished
-  film near `videoBitrateFor` (~100 MB for 5 min at 1080p), record at
-  5 Mbps, re-encode an untouched take only when it saves ≥30%
-  (`wholeTakePlan`), upload the thumbnail alongside the video (kept on the
-  draft across retries), and show MB + time left (`uploadStatusText`).
-- A new video answers the client's NEWEST check-in only while it has no
-  video (`checkInToAnswer`); never auto-link an older one.
-- The coach's client Check-ins tab runs page width (#222); no `max-w-*`
-  column on coach client tabs that leaves the right side empty.
-- **Talking points** (#223, `talkingPoints.js`): the This week tab (and
-  Write) opens with points from a scan of the week, every figure from the
-  client's data; the coach edits/removes/adds, Rescan keeps their changes.
-  Coach-only, on the draft (`project.talkingPoints`), never published.
-- **Hit / missed colours** (#223, owner): in the workspace a missed session
-  or a logged day that missed calories/protein is a red dot (not logged =
-  "–"); the Nutrition tab shows kcal, P, C, F per day green (hit) / red
-  (missed). Carbs and fat hit within 15% (`MACRO_TOLERANCE`).
-
-## Coached client weekly review (#240)
-
-- Sunday 6pm Sydney push `clientWeeklyReview` (switch `notificationPrefs.weeklyReview`); one a week. A push tap only opens the app, so the new review opens by itself once (Sunday 6pm–Tuesday, seen on the phone), never in View as Client.
-- Numbers come from `coachedWeekReview` (`src/lib/weeklyReview.js`) on top of `weekScorecard` (#220): keep one source so the review and the coach's video-feedback panel agree. Nothing is stored; past weeks are worked out from the logs.
-- `src/client/WeeklyReview.jsx` (lazy) is the page: frosted glass over the blurred gym photo in the client's own light/dark (light = see-through white glass over the gym photo INVERTED on white — brightening the dark photo always reads grey; small hero type, tight spacing, #241/#242), ending with "Log this week's check-in" / "Skip for now" only when a check-in is due. "Weekly reviews" is the last section of the client's Progress and of the coach's client Progress tab (read-only, `coachView`).
-
-## Reignition workout (#311)
-
-- After 5 days with no training (`INACTIVITY_DAYS`), `inactivityWod` (functions/index.js) puts a Reignition workout on today's calendar, built only from the client's own current program (`buildInactivityWod`), never over a session already there. **No chat message and no push** (owner): don't add one back.
-
-## Coach activity notifications (#215)
-
-- Workout / progress photo / weigh-in pushes to the coach come from server triggers (`functions/coachActivityNotify.js`), never from client-app code; switches are `notificationPrefs.workouts` / `progressPhotos` / `weighIns`. No RPE in them.
+- A new release never reloads the app by itself while a workout is open (`workoutInProgress` in `swUpdateCheck.js`: Train Solo's draft; the old coached-session key is still checked, harmlessly).
+- **Going to another app and back never reloads** (#328, owner): a new release is NEVER applied because the app was hidden (`swUpdateCheck.js`). It's used on the next fresh open, from the banner's Refresh, or on coming back after `LONG_AWAY_MS` (8 h) with no workout open. Never add a reload on hide/visible.
 
 ## Bottom sheets and the keyboard (#138)
 
 - `BottomSheet` continues its own surface (and backdrop) below the visible
   area, because the iPhone keyboard has see-through margins. Keep it, and
   don't give a sheet's search `autoFocus`: let the list show first.
-
-## Welcome message (#162)
-
-- The automatic welcome is sent by the server once ever
-  (`api/client-activated.js` `sendWelcomeOnce`, id `welcome_<uid>`,
-  `create()`), never from the client's session (rules refuse from:"coach").
-  The coach's "Send welcome message now" always asks first and says if it
-  was already sent; welcome messages carry `kind: "welcome"`.
-
-## Messaging composers (#127)
-
-- Every chat's message box is `MessageComposerInput`
-  (`src/components/MessageComposerInput.jsx`): grows to ~6 lines, Return
-  is a new line on phones (send button sends), Enter sends only with a
-  real keyboard. Don't put a one-line `<input>` with Enter-to-send back.
-- The coach ↔ client chat look lives in `src/components/Chat.jsx`
-  (`ChatBubble`, `ChatDayDivider`, `chatRows` grouping, `ChatComposer`
-  with a single + for attachments): own messages MEASURE_BLUE, theirs
-  charcoal / white with a hairline (#128). Use it for any new chat view
-  rather than restyling bubbles per screen.
-- Message reactions (#130): `reactions: { coach?, client? }` on the
-  message, set via `reactToMessage`; firestore.rules lets a client change
-  only `reactions.client` in their own thread. Keep any new message field
-  a client can write equally narrow.
-  The message LIST (not just the bubble) carries `NO_TEXT_SELECT`, or iOS
-  turns the hold into Copy / Look Up / Translate (#131).
-- **Coach Messages on the iPhone** (#319, owner): Send keeps the message box focused (`ChatComposer keepFocus` — pointerdown/mousedown preventDefault), so the keyboard never drops between messages; dragging the messages down puts the keyboard away; the box grows to 220px (`inputMaxHeight`) for paragraphs; a photo/video with no text is a thin-framed bubble (`ChatBubble media`, `isMediaOnly`); on the Messages tab the composer adds no home-bar space (`aboveTabBar`) and the page reserves the tab bar's real height (53px + `TAB_BAR_BOTTOM`), never 4rem + the full inset. The full-screen thread (from a client page) keeps its own safe-area padding.
-- **Client chat matches** (#320, owner): the client's MessagesSheet uses the same `keepFocus`, `inputMaxHeight={220}`, drag-down-to-dismiss and `isMediaOnly` thin frames (`isMediaOnly` lives in Chat.jsx). `BottomSheet`'s pinned header is `z-10` with its own layer (`translateZ(0)`): an iPhone `<video>` or reaction badge scrolled under it painted on top. Keep both for every sheet.
-- **Chats stay on the newest message** (#321, owner): both chats scroll their own container with `useStickToBottom` (Chat.jsx) — never `scrollIntoView` (in the client's sheet it put the newest messages under the pinned message box, so a send looked like a jump back to older ones). It re-pins on a send, a new message and a keyboard open/close only if the reader was at the bottom; Send always brings them down; the client chat opens at the newest. The client's message bar drops its home-bar padding while typing (no gap above the keyboard).
-- **The client's chat is a full-screen page, Instagram-style** (#322, owner: "it's an app"), never a bottom sheet: `MessagesSheet` renders a fixed page over the visible area (`useVisibleViewport` — sits on the keyboard in Safari; the iPhone app shrinks its web view), header with Back + the coach's name under the status bar, the list (`overscroll-contain`, so dragging never shows white past it) and the message bar right at the bottom: home-bar inset less 14px (min 8px), 8px while typing. The coach's full-screen thread uses the same bottom padding. Under it, an underlay in the chat's colour runs 100vh past the bottom (`client-chat-underlay`, #323): the iPhone keyboard has see-through margins and the page behind showed through. Swipe down closes it (#323): from the header (with its grab bar) or from the messages when they're at the top, the page follows the finger, past 110px (`SWIPE_CLOSE_PX`) it closes, else springs back; never while typing (that drag puts the keyboard away).
-- The coach console hides its mobile tab bar while a text field has focus
-  (`useTextEntryFocused`, `src/lib/textEntryFocus.js`); screens that
-  reserve space for the bar (Messages) drop it while typing too.
-
-## Chat videos (#129)
-
-- **Video sending ROLLED BACK to 2026-12-08** (#374, owner: "roll it back completely" after a day of blank screens). All of #345–#360 and #362–#373 were removed from the app and the iPhone app: no upload manager, no native picker / MediaBridge, no resumable uploads, no white-page watch, no poster-only videos. Videos are picked with the plain file input and uploaded as they were on 2026-12-08. Kept: chat files private to that client and the coach (storage.rules, #354, deployed from CI), the client-delete clean-up of `messageAudio` / `coachVideoFeedback`, and the iOS build fixes (#361). Never bring any of the removed work back without the owner asking, and never as one big change: one small step at a time, tested on a real iPhone by the owner before the next.
-
-- `uploadMessageVideo` must leave every clip "fast start" (index before the
-  video data): compressed clips via `fastStart: "in-memory"`, others via
-  `ensureFastStart`. Keep the immutable `cacheControl` on video uploads and
-  `preload="metadata"` on chat `<video>` players.
 
 ## Exercise muscles (#149)
 
@@ -1058,33 +727,6 @@ any Train Solo work from now on:
   in code.
   Audited exercise by exercise (#217): flies have no triceps, rear-delt work
   before chest flies, never match on "grip" alone.
-
-## Data listeners (`src/lib/AppContext.jsx`)
-
-- **`db` shapes (#167)**: `db.messages`, `workoutLogs`, `nutritionLogs`,
-  `workoutComments`, `progressPhotos`, `savedMeals`, `habits` and
-  `clientPhases` are grouped by client (`{ [clientId]: [...] }`), never
-  lists. Read one client's with `db.messages?.[client.id] || []`. A test
-  that mocks `useApp()` must build `db` in that same shape: a flat list in
-  a mock hid a crash of every client page in the coach console (#167).
-- **The coach console and coached client app are off-limits to Train Solo
-  work.** A change there (only when the task is about them) gets a test
-  that renders the real component with real-shaped data, and the coach's
-  client page is opened in a browser before it ships.
-
-- **Swap in View as Client** (#231): full-screen picker, then "Swap in training phase" / "This session only"; phase swaps go through `planPhaseSwap` (phase days + its scheduled days from this day on, never logs). Real clients keep the old sheet.
-- **Back from View as Client** (#247): returns to the client page/tab (or list) it started from via `startViewAsClient(..., returnTo)` → `peekViewAsReturn` in CoachShell; never a fresh Overview. CoachShell preloads ClientApp when idle.
-- **View as Client survives a reload** (#230): kept on the phone (`VIEW_AS_KEY`, coach uid-checked), cleared by `stopViewAsClient` / logout. Never hold it only in React state.
-
-- **Remove client archives, never deletes at once** (#313, owner): an activated client gets `archivedAt` + `accessPaused`, leaves every coach list (`db.users` excludes them for the coach) and shows in Clients → Archived (`db.archivedClients`) with Restore (`restoreClient`) and Delete now (`deleteClientNow`). The server's `purgeArchivedClients` deletes them for good after 30 days (`functions/clientArchive.js`, `purgeClientData`). Never bring back an immediate delete behind Remove client.
-- **No client is archived or deleted without the coach TYPING it** (#315, owner — a client was removed from the coach's iPhone with ⋮ → Remove client → Confirm, three taps): every Remove client (client page sidebar and ⋮, Clients row) is a sheet that needs the client's full name (`nameConfirmed`, `src/lib/clientRemoval.js`); bulk needs REMOVE (`bulkConfirmed`); Delete (archived only) needs DELETE typed (#344, below). `removeClient(id, typed, { via })` / `deleteClientNow(id, typed)` in AppContext REFUSE without it, so no new button can skip it. Archiving records `archivedBy` / `archivedVia` / `archivedDevice` (shown on the Archived row). An activated client is deleted ONLY on the server: `deleteArchivedClient` (archived + DELETE or the name typed, `deleteNowRefusal`) or the 30-day purge; the app never deletes their records itself, `deleteClientAuthAccount` only clears an orphaned login (refuses while `users/{uid}` exists), and firestore.rules refuse deleting a `role: "client"` users doc from any app. Never add a destructive client action that's only taps (no two-tap or timed Confirm). **Deleting an ARCHIVED client is simple** (#344, owner: "must be simple"): Archived → Delete → type DELETE (any case; the full name also works, curly quotes ignored) → Delete for good — `deleteConfirmed` in the app, `deleteNowRefusal` on the server, kept in step. A live client still must be archived first; refusals reject with a reason shown to the coach, never a silent no-op. Firestore PITR (7 days) and the daily backup (98 days) are on; keep them on.
-
-- Subscribe a collection only for the roles firestore.rules lets read
-  it. A refused listener isn't harmless: `subscribeWithRetry` retries it
-  forever (backing off to every 16s) on every phone with the app open.
-  Coach-only collections (e.g. `soloProgramContent`) go in the
-  `role === "coach"` branch (#116,
-  `AppContext.coachOnlyListeners.test.jsx`).
 
 ## Working style
 

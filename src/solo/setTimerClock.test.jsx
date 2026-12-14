@@ -25,7 +25,6 @@ vi.mock("../lib/push", () => ({ enablePush: vi.fn(), disablePush: vi.fn(), pushS
 vi.mock("../lib/storage", () => ({ uploadMessageVideo: vi.fn(), uploadMessagePdf: vi.fn(), uploadMessageImage: vi.fn(), uploadMessageAudio: vi.fn() }));
 
 import SoloExerciseBlock from "./SoloExerciseBlock";
-import { WorkoutSession } from "../client/ClientApp";
 
 let clock = 0;
 beforeEach(() => {
@@ -60,37 +59,5 @@ describe("set timer keeps real time when ticks stall", () => {
     clock += 10_000;
     await act(async () => vi.advanceTimersByTime(250));
     expect(onChangeField).toHaveBeenCalledWith(0, "reps", "30");
-  });
-
-  it("coached app", async () => {
-    const setActiveLog = vi.fn();
-    render(
-      <WorkoutSession
-        session={{ id: "s1", date: "2026-10-28", label: "Day", exercises: [timedMeta] }}
-        activeLog={{}}
-        setActiveLog={setActiveLog}
-        logsForClient={[]}
-        exercisesById={{ e1: exercise }}
-        exerciseNotes={{}}
-        setExerciseNotes={() => {}}
-        allExercises={[exercise]}
-        exerciseSwaps={{}}
-        setExerciseSwaps={() => {}}
-        extraExercises={[]}
-        setExtraExercises={() => {}}
-        onFinish={() => {}}
-        finishing={false}
-        onExit={() => {}}
-        onSaveNote={() => {}}
-        clientId="c"
-        onLiveUpdate={() => {}}
-        sessionNote=""
-        onChangeSessionNote={() => {}}
-        onSaveSessionNote={() => {}}
-      />
-    );
-    fireEvent.click(screen.getByText("30s"));
-    await stallThenCatchUp();
-    expect(screen.getByText("10s")).toBeTruthy();
   });
 });
