@@ -102,19 +102,23 @@ input[type="date"]::-webkit-date-and-time-value {
    #377 Admin console Black / White (admin only — html.admin-dark /
    html.admin-light are set only while the console is open, adminTheme.js).
    The new screens take their colours from adminTheme.js. The screens kept
-   from the first console are drawn for black (.admin-legacy and the sheets
-   they open, which are portals straight under <body>): on White they are
-   turned light as a whole. The workout editor is drawn for white
-   ([data-admin-editor]): on Black it is turned dark the same way. Photos
-   and videos are turned back, so they always show true.
+   from the first console are drawn for black (.admin-legacy): on White they
+   are turned light as a whole. Their sheets are portals straight under
+   <body>, each drawn light or dark: a dark sheet (#1C1C1C) is turned light
+   on White, a light sheet (#FFFFFF) dark on Black, so a sheet always
+   matches the page (its dimmed backdrop is kept as drawn). The white workout editor ([data-admin-editor]) is
+   turned dark on Black. Photos and videos are turned back, so they always
+   show true.
    ------------------------------------------------------------------------- */
 html.admin-light .admin-legacy,
-html.admin-light body > div:not(#root):not([data-admin-ui]):not([data-admin-editor]):not(:has([data-admin-editor])),
+html.admin-light body > div:not(#root):not([data-admin-ui]):has([style*="background-color: rgb(28, 28, 28)"]),
+html.admin-dark body > div:not(#root):not([data-admin-ui]):not(:has([data-admin-editor])):has([style*="background-color: rgb(255, 255, 255)"]),
 html.admin-dark [data-admin-editor] {
   filter: invert(1) hue-rotate(180deg);
 }
-html.admin-light .admin-legacy :is(img, video, picture, iframe),
-html.admin-light body > div:not(#root):not([data-admin-ui]):not([data-admin-editor]):not(:has([data-admin-editor])) :is(img, video, picture, iframe),
-html.admin-dark [data-admin-editor] :is(img, video, picture, iframe) {
+html.admin-light .admin-legacy :is(img, video, picture, iframe, .touch-none[class*="bg-black/"]),
+html.admin-light body > div:not(#root):not([data-admin-ui]):has([style*="background-color: rgb(28, 28, 28)"]) :is(img, video, picture, iframe, .touch-none[class*="bg-black/"]),
+html.admin-dark body > div:not(#root):not([data-admin-ui]):not(:has([data-admin-editor])):has([style*="background-color: rgb(255, 255, 255)"]) :is(img, video, picture, iframe, .touch-none[class*="bg-black/"]),
+html.admin-dark [data-admin-editor] :is(img, video, picture, iframe, .touch-none[class*="bg-black/"]) {
   filter: invert(1) hue-rotate(180deg);
 }

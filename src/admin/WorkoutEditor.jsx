@@ -585,6 +585,17 @@ export default function WorkoutEditor({ open, day, exercises, onClose, onSave, s
     const p = pickerPressRef.current;
     pickerPressRef.current = null;
     if (p?.timer) clearTimeout(p.timer);
+    // A mouse press captures the pointer at once (pickerPointerDown), and a
+    // captured pointer's click goes to the card, not its button: a plain
+    // click never added the exercise (#377). Add it here instead, and drop
+    // the click in case the browser still delivers it.
+    if (p && !p.fired && p.mouse) {
+      addExercise(p.exerciseId);
+      suppressPickerClickRef.current = true;
+      setTimeout(() => {
+        suppressPickerClickRef.current = false;
+      }, 0);
+    }
     if (p?.fired) {
       suppressPickerClickRef.current = true;
       const d = endDrag();
@@ -686,7 +697,7 @@ export default function WorkoutEditor({ open, day, exercises, onClose, onSave, s
           >
             {saving ? "SAVING…" : "SAVE"}
           </button>
-          <button onClick={onClose} className="w-9 h-9 flex items-center justify-center rounded-full bg-black/8 text-black/60">
+          <button onClick={onClose} aria-label="Close" className="w-9 h-9 flex items-center justify-center rounded-full bg-black/8 text-black/60">
             <X size={18} />
           </button>
         </div>

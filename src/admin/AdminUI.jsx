@@ -399,47 +399,75 @@ export function ConfirmDialog({ open, onClose, title, body, confirmLabel = "Dele
 }
 
 // A small "⋯" menu for row actions.
+// Under the button, or above it when there's no room below.
+function placeBelow(button, count) {
+  const r = button.getBoundingClientRect();
+  const below = r.bottom + 6 + count * 40 + 12 <= window.innerHeight - 8;
+  return { right: Math.max(8, window.innerWidth - r.right), ...(below ? { top: r.bottom + 6 } : { bottom: window.innerHeight - r.top + 6 }) };
+}
+
 export function Menu({ label, items, icon: Icon = MoreHorizontal }) {
   const t = useAdminTheme();
-  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState(null); // where the open menu sits, or null
   const ref = useRef(null);
+  const menuRef = useRef(null);
+  const open = !!pos;
   useEffect(() => {
     if (!open) return undefined;
-    const close = (e) => !ref.current?.contains(e.target) && setOpen(false);
+    const close = (e) => !ref.current?.contains(e.target) && !menuRef.current?.contains(e.target) && setPos(null);
+    // The menu follows its button when the page scrolls or resizes.
+    const follow = () => ref.current && setPos(placeBelow(ref.current, items.length));
     document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, [open]);
+    window.addEventListener("resize", follow);
+    document.addEventListener("scroll", follow, true);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      window.removeEventListener("resize", follow);
+      document.removeEventListener("scroll", follow, true);
+    };
+  }, [open, items.length]);
+  // Drawn on <body> at the button's place (#377): inside a glass card it was
+  // painted under the next card (each blurred card stacks on its own), so
+  // the lower items of a closed phase's menu couldn't be tapped.
+  function toggle() {
+    setPos(open ? null : placeBelow(ref.current, items.length));
+  }
   return (
     <div ref={ref} className="relative">
-      <IconBtn icon={Icon} label={label} onClick={() => setOpen((o) => !o)} active={open} />
-      {open && (
-        <div
-          role="menu"
-          className="absolute right-0 top-10 z-30 min-w-[190px] py-1.5 rounded-2xl"
-          style={glass(t, {
-            background: t.dark ? "rgba(24,25,29,0.96)" : "rgba(255,255,255,0.97)",
-          })}
-        >
-          {items.map((it) => (
-            <button
-              key={it.label}
-              role="menuitem"
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                it.onClick();
-              }}
-              className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-[13px] font-medium text-left transition-colors"
-              style={{ color: it.danger ? t.danger : t.text }}
-              onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = t.hover)}
-              onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "transparent")}
-            >
-              {it.icon && <it.icon size={15} />}
-              {it.label}
-            </button>
-          ))}
-        </div>
-      )}
+      <IconBtn icon={Icon} label={label} onClick={toggle} active={open} />
+      {open &&
+        createPortal(
+          <div
+            ref={menuRef}
+            data-admin-ui=""
+            role="menu"
+            className="fixed z-[130] min-w-[190px] py-1.5 rounded-2xl"
+            style={glass(t, {
+              ...pos,
+              background: t.dark ? "rgba(24,25,29,0.96)" : "rgba(255,255,255,0.97)",
+            })}
+          >
+            {items.map((it) => (
+              <button
+                key={it.label}
+                role="menuitem"
+                type="button"
+                onClick={() => {
+                  setPos(null);
+                  it.onClick();
+                }}
+                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-[13px] font-medium text-left transition-colors"
+                style={{ color: it.danger ? t.danger : t.text }}
+                onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = t.hover)}
+                onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "transparent")}
+              >
+                {it.icon && <it.icon size={15} />}
+                {it.label}
+              </button>
+            ))}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
