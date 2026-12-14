@@ -702,7 +702,7 @@ any Train Solo work from now on:
 - **Back links**: every log-in screen's Back goes to the chooser, and Coaching's `/login` has one too. Every log-in frame's top padding is `calc(2rem + env(safe-area-inset-top))` (#233), never `pt-safe` alone: Back would sit under the clock.
 - **Shared parts**: use `LitLogo`, `GlowLogo` and `EchoHeading` from `src/components/LoginHero.jsx`. Never put a CSS drop-shadow on the mark PNG: it draws a box.
 - **Chooser** (#208): `LitLogo crisp` (glow from blurred copies, no reflection) and frosted-glass buttons (`GLASS`/`GLASS_STRONG`). Logo PNGs must have no faint near-transparent pixels (they show as a box).
-- **Clean mark** (#209, #210): no radial halo and no CSS blur on the mark. The login area draws it as a vector, `ApexMarkSvg` (LoginHero.jsx), with a tight SVG glow (owner's pick, mock-up B); never a stretched PNG there. Log-in screens use `LitLogo crisp`. The login background is 103% tall, top-pinned and clipped so an upload's bottom edge never shows.
+- **Clean mark** (#209, #210): no radial halo and no CSS blur on the mark. The login area draws it as a vector, `ApexMarkSvg` (LoginHero.jsx), with a tight SVG glow (owner's pick, mock-up B); never a stretched PNG there. Log-in screens use `LitLogo crisp`. The login background is 103% tall and 103% wide (centred, `max-w-none`: images are otherwise capped at 100% wide), top-pinned and clipped, so an upload's edge lines never show (#209 bottom, #379 sides — the owner's upload has a light line down its left edge that showed as a white strip on iPad).
 - **Styling only**: buttons and fields are unchanged. The coach's login background still shows when one is set.
 
 ## App updates never interrupt a workout (#274, #328)

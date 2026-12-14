@@ -15,9 +15,9 @@ describe("login area clean-up (#209)", () => {
   it("every log-in screen uses the crisp glowing mark", () => {
     expect(readFileSync("src/solo/SoloLoginScreen.jsx", "utf8")).toContain("<LitLogo width={104} crisp />");
   });
-  it("the background is a little taller than the screen, pinned to the top and clipped", () => {
+  it("the background is a little taller and wider than the screen (#379), pinned to the top and clipped", () => {
     const bg = readFileSync("src/components/LoginBackground.jsx", "utf8");
-    expect(bg).toMatch(/MEDIA_BOX = "absolute top-0 left-0 w-full h-\[103%\] object-top"/);
+    expect(bg).toMatch(/MEDIA_BOX = "absolute top-0 -left-\[1\.5%\] w-\[103%\] max-w-none h-\[103%\] object-top"/);
     expect(bg).toMatch(/fixed inset-0 pointer-events-none overflow-hidden/);
   });
   it("the mark has a new file name, so phones don't keep the old one with the faint box", () => {

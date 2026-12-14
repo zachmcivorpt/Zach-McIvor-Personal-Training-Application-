@@ -4548,6 +4548,13 @@ each lights exactly that muscle's outline (screenshots in the session).
 - **Tests**: `loginLook207.test.jsx` checks the chooser has no Coaching text, Train Solo goes to sign-up and Log in to `/solo/login` (fails on the old chooser, which showed Coaching); `startChooser208.test.js` checks both glass buttons are there. Real dev server in Chromium at iPad size: the chooser shows Train Solo and Log in.
 - **Manual**: on the iPad / iPhone app, open the start screen → arrow → Log in opens sign-in; Train Solo opens sign-up.
 
+### 379. White strip down the left of the start / log-in screens (owner, 2026-12-14)
+
+- **Problem**: on the iPad, a thin white strip ran down the left edge of the start screen (and every screen with the login photo). Cause: the uploaded login background (900×900 JPEG) has a light line about 5 px wide down its left edge, plus a light bottom row. On wide screens the photo spans the full width, so the line showed; #209 had only trimmed the bottom.
+- **Fix**: `src/components/LoginBackground.jsx` `MEDIA_BOX` makes the photo 103% wide, centred (`-left-[1.5%]`), with `max-w-none`, as well as 103% tall. Without `max-w-none`, Tailwind's base style capped images at 100% wide and left a gap on the right. The photo is clipped by the fixed backdrop, so edge lines on any upload are hidden on every side but the top.
+- **Tests**: `loginClean209.test.js` pins `MEDIA_BOX` (fails on the old one). Real dev server in Chromium with the live background, measured at 1000×750, 750×1000, 1366×1024 and 390×844: the brightest pixel in the outer 8 px on the left / right and in the bottom 4 rows is ≤ 3 (black); before the fix the left edge was 222.
+- **Manual**: open the start screen on the iPad (both orientations): no strip on any edge.
+
 ## What still requires manual testing
 
 - **Admin console and coaching removal** (#375): see #375's Manual line.

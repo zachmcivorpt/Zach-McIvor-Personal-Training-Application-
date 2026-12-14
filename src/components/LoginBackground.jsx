@@ -39,8 +39,10 @@ export function resolveLoginBackground(appDesign) {
 
 // A little taller than the screen, pinned to the top (#209): an upload with
 // a light line along its bottom edge (a cropped screenshot) showed it as a
-// grey strip at the foot of every log-in screen.
-const MEDIA_BOX = "absolute top-0 left-0 w-full h-[103%] object-top";
+// grey strip at the foot of every log-in screen. A little wider too, centred
+// (#379): the same upload has a light line down its left edge, which showed
+// as a white strip on the left on an iPad, where the photo spans the width.
+const MEDIA_BOX = "absolute top-0 -left-[1.5%] w-[103%] max-w-none h-[103%] object-top";
 const MEDIA_STYLE = { filter: "brightness(0.95) contrast(1.05) saturate(0.95)" };
 
 // The photo/video screens (Coaching login, the Coaching / Train Solo
